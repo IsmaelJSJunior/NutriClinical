@@ -264,7 +264,7 @@ export default function App() {
       {/* Main App View Router with Fluid Global Transitions */}
       <main
         key={`${role}-${currentView}`}
-        className={role === 'guest' ? 'relative z-10 flex-1 min-h-[calc(100vh-3.5rem)] flex flex-col justify-center items-center px-3.5 sm:px-6 py-4 animate-view-transition' : 'relative z-10 flex-1 pb-8 animate-view-transition'}
+        className={role === 'guest' ? 'relative z-10 flex-1 w-full flex flex-col items-center px-3 sm:px-6 py-6 sm:py-10 animate-view-transition' : 'relative z-10 flex-1 pb-8 animate-view-transition'}
       >
         {/* 1. GUEST LANDING VIEW */}
         {role === 'guest' && (

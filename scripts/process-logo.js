@@ -144,17 +144,7 @@ async function processLogo() {
   console.log('Copying to public/logo.png...');
   fs.copyFileSync('public/Logo.png', 'public/logo.png');
 
-  console.log('Writing favicon.png (512x512)...');
-  await sharp(out, { raw: { width: w, height: h, channels: 4 } })
-    .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .png({ compressionLevel: 8 })
-    .toFile('public/favicon.png');
-
-  console.log('Writing favicon.ico (64x64)...');
-  await sharp(out, { raw: { width: w, height: h, channels: 4 } })
-    .resize(64, 64, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .png()
-    .toFile('public/favicon.ico');
+  // Favicons are managed separately via scripts/generate-favicon.mjs
 
   // Also clean up any test files
   for (const f of ['public/test_transparent_circle.png', 'public/test_transparent_all_bg.png', 'public/test_floodfill_outside.png', 'public/test_transparent_inside_too.png']) {

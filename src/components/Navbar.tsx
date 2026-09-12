@@ -56,10 +56,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   // Guest Header
   if (activeRole === 'guest') {
     return (
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-slate-100/90 shadow-2xs print:hidden h-11 sm:h-12 flex items-center w-full overflow-x-hidden">
+      <header className="sticky top-0 z-40 bg-white/60 dark:bg-slate-900/60 backdrop-blur-md border-b border-slate-200/50 dark:border-slate-800/50 shadow-2xs print:hidden h-11 sm:h-12 flex items-center w-full overflow-x-hidden">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 w-full flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 group cursor-default">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden flex items-center justify-center shrink-0 border border-emerald-500/20 shadow-xs transition-transform duration-300 hover:scale-105 group-hover:scale-105 group-hover:drop-shadow-[0_0_8px_rgba(16,185,129,0.4)]">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden flex items-center justify-center shrink-0 bg-white border border-emerald-500/20 shadow-xs transition-transform duration-300 hover:scale-105 group-hover:scale-105 group-hover:drop-shadow-[0_0_8px_rgba(16,185,129,0.4)]">
               <img src="/logo.png" alt="NutriClinical Logo" className="w-full h-full object-cover rounded-full" />
             </div>
             <div className="font-extrabold text-base sm:text-lg text-slate-800 tracking-tight whitespace-nowrap transition-all duration-300 hover:brightness-110 group-hover:brightness-110">
@@ -95,7 +95,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   // Authenticated Nutri / Patient Header
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-slate-100 shadow-2xs print:hidden h-11 sm:h-12 flex items-center w-full overflow-x-hidden">
+      <header className="sticky top-0 z-40 bg-white/60 dark:bg-slate-900/60 backdrop-blur-md border-b border-slate-200/50 dark:border-slate-800/50 shadow-2xs print:hidden h-11 sm:h-12 flex items-center w-full overflow-x-hidden">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 w-full flex items-center justify-between gap-2">
           {/* Brand, Back Button & Home (Strict Left-to-Right Sequence) */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0 mr-auto min-w-0">
@@ -105,7 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="flex items-center gap-2 sm:gap-2.5 text-left group cursor-pointer shrink-0"
               title="Ir para tela inicial"
             >
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden flex items-center justify-center shrink-0 border border-emerald-500/20 shadow-xs transition-transform duration-300 hover:scale-105 group-hover:scale-105 group-hover:drop-shadow-[0_0_8px_rgba(16,185,129,0.4)]">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden flex items-center justify-center shrink-0 bg-white border border-emerald-500/20 shadow-xs transition-transform duration-300 hover:scale-105 group-hover:scale-105 group-hover:drop-shadow-[0_0_8px_rgba(16,185,129,0.4)]">
                 <img src="/logo.png" alt="NutriClinical Logo" className="w-full h-full object-cover rounded-full" />
               </div>
               <div className="font-extrabold text-base sm:text-lg text-slate-800 tracking-tight whitespace-nowrap transition-all duration-300 hover:brightness-110 group-hover:brightness-110">
@@ -241,7 +241,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={() => setShowSettings(true)}
                 className="p-1.5 sm:p-2 bg-white rounded-xl shadow-2xs border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition active:scale-95 cursor-pointer"
-                title="Configurações & Backup"
+                title="Configurações e Backup"
               >
                 <Settings className="w-4 h-4 text-slate-600" />
               </button>
