@@ -14,6 +14,7 @@ import {
   Maximize2,
   FileText,
   MessageCircle,
+  Camera,
 } from 'lucide-react';
 import { ReportRecord } from '../types';
 import { copyToClipboard, calculateIMC } from '../lib/utils';
@@ -314,6 +315,43 @@ _NutriClinical • Dra. Maria Eduarda_`;
               </div>
             </div>
           </div>
+
+          {/* Section: Fotos de Evolução Visual (se houver) */}
+          {(formData.fotos || []).length > 0 && (
+            <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center">
+                    <Camera className="w-3.5 h-3.5" />
+                  </div>
+                  <h4 className="text-sm font-extrabold text-slate-900">
+                    Fotos de Evolução Visual do Paciente
+                  </h4>
+                </div>
+                <span className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                  {(formData.fotos || []).length} registro{(formData.fotos || []).length > 1 ? 's' : ''}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                {(formData.fotos || []).map((photo) => (
+                  <div key={photo.id} className="rounded-xl overflow-hidden border border-slate-200 bg-white shadow-2xs">
+                    <div className="aspect-3/4 w-full overflow-hidden bg-slate-100">
+                      <img src={photo.dataUrl} alt={photo.label} className="w-full h-full object-cover" />
+                    </div>
+                    <div className="p-1.5 bg-white text-center space-y-0.5">
+                      <span className="text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1 rounded block truncate">
+                        {photo.label}
+                      </span>
+                      <span className="text-[9px] text-slate-400 font-semibold block">
+                        {new Date(photo.date).toLocaleDateString('pt-BR')}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer */}

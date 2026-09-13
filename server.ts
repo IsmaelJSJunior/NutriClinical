@@ -48,17 +48,18 @@ app.get("/api/health", (_req, res) => {
 
 // Fallback Generators for Maximum Resilience
 function generateFallbackMealPlan(body: any) {
-  const { nome, peso, objetivo, tipoDieta, calorias, sintomas } = body;
+  const { nome, sexo, peso, altura, percentualGordura, objetivo, tipoDieta, calorias, sintomas, agua } = body;
   const dietName = tipoDieta && tipoDieta !== "Padrão (IA Livre)" ? tipoDieta : "Equilibrada Funcional";
-  const calText = calorias ? `${calorias} kcal` : "1800 kcal";
+  const calText = calorias ? (calorias.includes("kcal") ? calorias : `${calorias} kcal`) : "1800 kcal";
+  const waterText = agua ? `${agua} L/dia` : peso ? `${Math.round(parseFloat(peso) * 35)} ml/dia` : "2.5 L/dia";
   
   return {
-    mealPlan: `🎯 Dieta baseada em: ${dietName} | Meta Calórica: ${calText}\n\n🌅 Café da Manhã (07:30)\n• 2 ovos mexidos com cúrcuma e azeite extravirgem\n• 1 fatia de pão 100% integral ou 1 porção de mandioca cozida (80g)\n• 1 xícara de café preto sem açúcar ou chá verde com limão\n• 1 fatia de mamão papaya com 1 colher de semente de chia\n\n🍽️ Almoço (12:30)\n• 150g de filé de frango grelhado ou peixe assado com ervas\n• 4 colheres de sopa de arroz integral ou batata doce cozida\n• 1 concha média de feijão preto ou lentilha\n• Salada verde à vontade (rúcula, alface, tomate, pepino) com azeite de oliva e limão\n• Legumes no vapor (brócolis e cenoura)\n\n🍎 Lanche da Tarde (16:00)\n• 1 iogurte natural desnatado (ou sem lactose) com 1 colher de farelo de aveia\n• 1 maçã picada com canela em pó\n• 4 castanhas-do-pará ou 10 amêndoas\n\n🌙 Jantar (19:30)\n• 1 prato fundo de sopa de legumes com carne magra desfiada OU 1 omelete de 2 ovos com espinafre e tomate\n• Salada de folhas verdes com azeite de oliva\n\n🍵 Ceia (21:30 - Opcional)\n• 1 xícara de chá de camomila ou melissa com gotas de própolis`,
-    training: `🏃‍♂️ Plano de Exercícios Personalizado:\n• Frequência: 4 a 5x por semana (45 a 60 minutos por sessão)\n• Musculação / Treinamento de Força: Divisão A/B/C com foco em grandes grupos musculares\n• Exercício Cardiovascular: 20 a 25 min de caminhada rápida ou bicicleta após o treino com intensidade moderada\n• Alongamento e mobilidade articular no início e término dos treinos`,
-    supplements: `💊 Suplementação Clínica Estratégica:\n• Creatina Monohidratada: 3g a 5g ao dia em qualquer horário com água\n• Ômega-3 (EPA/DHA de alta pureza): 1 cápsula de 1000mg após o almoço\n• Vitamina D3 (2000 UI) + K2 (MK-7 100mcg): 1 cápsula após a primeira refeição contendo gordura boa\n• Magnésio Bisglicinato (200mg): 1 cápsula 40 minutos antes de dormir para relaxamento muscular e qualidade do sono`,
+    mealPlan: `🎯 Dieta baseada em: ${dietName} | Meta Calórica: ${calText}\n\n🌅 Café da Manhã (07:30)\n• 2 ovos mexidos com cúrcuma e azeite extravirgem (ou 1 porção de tofu grelhado com gergelim)\n• 1 fatia de pão 100% integral ou 80g de mandioca/batata-doce cozida\n• 1 xícara de café preto sem açúcar ou chá verde com limão\n• 1 fatia de mamão papaya com 1 colher de semente de chia\n\n🍽️ Almoço (12:30)\n• 150g de filé de frango grelhado ou filé de peixe assado com ervas finas\n• 4 colheres de sopa de arroz integral ou batata doce cozida\n• 1 concha média de feijão preto ou lentilha cozida\n• Salada verde à vontade (rúcula, alface, tomate, pepino) com azeite extravirgem e gotas de limão\n• Legumes cozidos no vapor (brócolis e cenoura)\n\n🍎 Lanche da Tarde (16:00)\n• 1 iogurte natural desnatado (ou versão sem lactose) com 1 colher de farelo de aveia\n• 1 maçã média picada com canela em pó\n• 4 castanhas-do-pará ou 10 amêndoas cruas\n\n🌙 Jantar (19:30)\n• 1 prato de sopa de legumes nutritiva com carne magra desfiada OU 1 omelete de 2 ovos com espinafre e tomate\n• Salada de folhas verdes com 1 colher de sobremesa de azeite de oliva\n\n🍵 Ceia (21:30 - Opcional)\n• 1 xícara de chá de camomila ou melissa com gotas de própolis`,
+    training: `🏃‍♂️ Plano de Exercícios Personalizado:\n• Frequência: 4 a 5x por semana (45 a 60 minutos por sessão)\n• Musculação / Treinamento de Força: Foco em progressão de carga e grandes grupos musculares\n• Exercício Cardiovascular: 20 a 25 min de caminhada rápida ou bicicleta após o treino com intensidade moderada\n• Alongamento e mobilidade articular no início e término dos treinos`,
+    supplements: `💊 Suplementação Clínica Estratégica:\n• Creatina Monohidratada: 3g a 5g ao dia em qualquer horário com água\n• Ômega-3 (EPA/DHA concentrado): 1 cápsula de 1000mg após o almoço\n• Vitamina D3 (2000 UI) + K2 (MK-7 100mcg): 1 cápsula após a primeira refeição contendo lipídios bons\n• Magnésio Bisglicinato (200mg a 300mg): 1 cápsula 40 minutos antes de dormir para relaxamento neuromuscular e sono`,
     deficiencias: sintomas && sintomas.trim() !== ""
-      ? `A queixa clínica ("${sintomas}") indica atenção metabólica. Sugere-se rastreio laboratorial preventivo incluindo: Hemograma completo, Ferritina sérica, 25-OH Vitamina D, TSH, T4 Livre, Glicemia de jejum e perfil lipídico.`
-      : `Sem indicativos clínicos de carências nutricionais urgentes baseados no relato inicial. Manter boa hidratação hídrica diária e consumo variado de micronutrientes.`
+      ? `A queixa clínica relatada ("${sintomas}") indica necessidade de atenção metabólica preventiva. Sugere-se rastreio laboratorial preventivo incluindo: Hemograma completo, Ferritina sérica, 25-OH Vitamina D, TSH, T4 Livre, Glicemia de jejum, Perfil lipídico e Magnésio sérico.`
+      : `Sem indicativos clínicos urgentes de carências nutricionais baseados no relato inicial. Manter excelente hidratação diária (${waterText}) e consumo variado de micronutrientes antioxidantes.`
   };
 }
 
@@ -130,6 +131,7 @@ app.post("/api/ai/meal-plan", async (req, res) => {
     const {
       nome,
       idade,
+      sexo,
       peso,
       altura,
       objetivo,
@@ -138,36 +140,50 @@ app.post("/api/ai/meal-plan", async (req, res) => {
       sintomas,
       tipoDieta,
       calorias,
+      agua,
+      percentualGordura,
+      classificacaoGordura,
+      densidadeCorporal,
+      cintura,
+      abdomen,
+      quadril,
       observacoes,
       instrucoesIA,
     } = req.body;
 
-    const prompt = `Crie uma prescrição nutricional e clínica completa e personalizada para o paciente:
-Nome: ${nome || "Paciente"} | Idade: ${idade || "Não informada"} | Peso: ${peso}kg | Altura: ${altura}cm
+    const sexoDesc = sexo === "M" ? "Masculino" : sexo === "F" ? "Feminino" : (sexo || "Não informado");
+    const compCorporal = percentualGordura ? ` | % Gordura Corporal: ${percentualGordura}% (${classificacaoGordura || "estimada"})` : "";
+    const densidadeDesc = densidadeCorporal ? ` | Densidade: ${densidadeCorporal} g/cm³` : "";
+    const medidasDesc = (cintura || abdomen || quadril) ? ` | Circunferências (cm): Cintura ${cintura || "--"}, Abdômen ${abdomen || "--"}, Quadril ${quadril || "--"}` : "";
+    const aguaDesc = agua ? ` | Consumo Hídrico Atual: ${agua} L/dia` : "";
+
+    const prompt = `Crie uma prescrição nutricional e clínica completa, personalizada e baseada em evidências para o paciente:
+Nome: ${nome || "Paciente"} | Sexo Biológico: ${sexoDesc} | Idade: ${idade || "Não informada"} | Peso: ${peso}kg | Altura: ${altura}cm${compCorporal}${densidadeDesc}${medidasDesc}${aguaDesc}
 Objetivo Clínico: ${objetivo || "Emagrecimento"}
 Nível de Atividade Física: ${exercicio || "Sedentário"}
 Restrições/Alergias Alimentares: ${restricoes || "Nenhuma relatada"}
 Sintomas / Queixas Clínicas: ${sintomas || "Nenhuma queixa relatada"}
 Estratégia Nutricional Selecionada: ${tipoDieta || "Padrão (IA Livre)"}
-Meta Calórica Estipulada: ${calorias ? (calorias.includes('kcal') ? calorias : `${calorias} kcal`) : '1800 kcal'}
+Meta Calórica Estipulada: ${calorias ? (calorias.includes("kcal") ? calorias : `${calorias} kcal`) : "1800 kcal"}
 Observações do Paciente: ${observacoes || "Nenhuma"}
 Instruções Adicionais da Nutricionista: ${instrucoesIA || "Prescrição padrão balanceada"}
 
 DIRETRIZES OBRIGATÓRIAS:
 1. No campo "mealPlan", OBRIGATORIAMENTE inicie o texto com a seguinte linha de cabeçalho exata:
-"🎯 Dieta baseada em: ${tipoDieta ? tipoDieta : "Padrão (IA Livre)"} | Meta Calórica: ${calorias ? (calorias.includes('kcal') ? calorias : `${calorias} kcal`) : '1800 kcal'}\n\n"
-2. Estruture as refeições detalhadas em tópicos compactos. Use os emojis temáticos: 🌅 Café da Manhã, 🍽️ Almoço, 🍎 Lanche da Tarde, 🌙 Jantar, 🍵 Ceia (se aplicável).
-3. Liste os alimentos logo a seguir com o marcador "• " (um alimento por linha), com quantidades e opções de substituição fáceis. NÃO use asteriscos duplos (**) ou formatação markdown complexa no texto; mantenha limpo, direto e legível. Pule apenas uma linha entre cada refeição.
-4. No campo "training", sugira uma rotina de exercícios físicos personalizada, frequência e intensidade alinhada ao objetivo (${objetivo}).
-5. No campo "supplements", elabore uma lista de suplementação estratégica em tópicos com "• ", dosagens recomendadas e melhor horário de consumo.
-6. No campo "deficiencias", faça uma análise preditiva e inteligente de possíveis carências nutricionais (vitaminas, minerais, eletrólitos, desequilíbrios hormonais/metabólicos) com base estrita nas queixas clínicas e sintomas relatados ("${sintomas || "Nenhum"}"). Adote um tom clínico de alerta preventivo (ex.: "A queixa de queda capilar e cansaço pode sugerir carência de Ferritina/Ferro, Vitamina D ou Zinco. Recomenda-se solicitação de hemograma completo, ferritina sérica e 25-OH Vitamina D."). Se não houver sintomas, retorne: "Sem indicativos clínicos de carências nutricionais urgentes baseados no relato inicial."`;
+"🎯 Dieta baseada em: ${tipoDieta ? tipoDieta : "Padrão (IA Livre)"} | Meta Calórica: ${calorias ? (calorias.includes("kcal") ? calorias : `${calorias} kcal`) : "1800 kcal"}\n\n"
+2. Estruture as refeições detalhadas em tópicos compactos. OBRIGATORIAMENTE inclua o horário sugerido ao lado do título de cada refeição entre parênteses (ex: 🌅 Café da Manhã (07:30), 🍽️ Almoço (12:30), 🍎 Lanche da Tarde (16:00), 🌙 Jantar (19:30), 🍵 Ceia (21:30)). Todas as refeições prescritas devem conter horários sugeridos.
+3. Liste os alimentos logo a seguir com o marcador "• " (um alimento por linha), com quantidades claras (gramas, colheres ou unidades) e opções de substituição fáceis. NÃO use asteriscos duplos (**) ou formatação markdown complexa no texto; mantenha limpo, direto e legível. Pule apenas uma linha entre cada refeição.
+4. Respeite com rigor absoluto quaisquer restrições alimentares ou alergias relatadas (${restricoes || "Nenhuma"}).
+5. No campo "training", sugira uma rotina de exercícios físicos personalizada, frequência e intensidade perfeitamente alinhadas ao nível atual e ao objetivo (${objetivo}).
+6. No campo "supplements", elabore uma lista de suplementação estratégica em tópicos com "• ", dosagens recomendadas e melhor horário de consumo (ex: creatina, ômega-3, vitaminas e minerais relevantes).
+7. No campo "deficiencias", faça uma análise preditiva e inteligente de possíveis carências nutricionais (vitaminas, minerais, eletrólitos, desequilíbrios hormonais/metabólicos) com base estrita nas queixas clínicas e sintomas relatados ("${sintomas || "Nenhum"}"). Adote um tom clínico de alerta preventivo (ex.: "A queixa de fadiga e queda capilar pode sugerir carência de Ferritina/Ferro, Vitamina D3 ou Zinco. Recomenda-se solicitação de exames complementares: Hemograma completo, Ferritina sérica e 25-OH Vitamina D."). Se não houver sintomas, retorne: "Sem indicativos clínicos de carências nutricionais urgentes baseados no relato inicial. Manter excelente hidratação diária e ingestão balanceada de micronutrientes."`;
 
     const response = await generateWithRetry(ai, {
       model: GEMINI_MODEL,
       contents: prompt,
       config: {
         systemInstruction:
-          "Nutricionista Clínica. Retorne exclusivamente JSON estruturado, denso e direto em tópicos, sem introduções ou preâmbulos fora do JSON.",
+          "Nutricionista Clínica Especialista. Retorne exclusivamente JSON estruturado, denso e direto em tópicos, sem introduções ou preâmbulos fora do JSON.",
         responseMimeType: "application/json",
         temperature: 0.2,
         thinkingConfig: {
@@ -330,34 +346,123 @@ Sem asteriscos de markdown (**).`;
   }
 });
 
-// 4. Smart Chat Suggestion for Nutritionist
+// Intent-aware and dynamic fallback generator
+function getFallbackByIntent(pName: string, pIntent?: string, pMode?: string) {
+  const name = pName || "";
+  if (pMode === "patient-direct") {
+    return `Olá, ${name}! Estou analisando seu plano alimentar ativo. Lembre-se de manter uma excelente hidratação ao longo do dia e seguir as porções recomendadas. Caso precise de uma substituição imediata, priorize fontes com perfil nutricional equivalente! ✨`;
+  }
+  switch (pIntent) {
+    case "substitution":
+      return `Olá ${name}! Para substituições no seu cardápio, priorize opções do mesmo grupo alimentar e com aporte calórico e proteico semelhante (ex.: trocar ovos por queijo magro tipo ricota ou tofu temperado; arroz por mandioca ou batata-doce). Me conte o que você tem disponível na sua cozinha para definirmos a melhor alternativa! 🥑✨`;
+    case "motivation":
+      return `Olá ${name}! Fico muito feliz em ver seu empenho e dedicação! Lembre-se que cada escolha saudável diária constrói seu resultado a longo prazo. Consistência e paciência superam qualquer perfeição. Estou 100% com você nessa jornada! 💪✨`;
+    case "symptoms":
+      return `Olá ${name}! Essa queixa que você relatou pode ocorrer em fases de adaptação metabólica ou ajustes de fibras. Beba bastante água ao longo do dia, mastigue devagar e evite alimentos ultraprocessados. Se o desconforto continuar, vamos investigar mais a fundo na consulta! 💧🌿`;
+    case "schedule":
+      return `Olá ${name}! Entendo perfeitamente que imprevistos na rotina acontecem. Podemos ajustar os horários das suas refeições para se encaixarem melhor no seu dia, mantendo os intervalos entre 3h e 4h e priorizando lanches fáceis de transportar. Como está sua rotina hoje? ⏰✨`;
+    default:
+      return `Olá ${name}! Analisei sua mensagem com atenção. É muito importante mantermos esse alinhamento constante para garantir que seu plano alimentar seja prazeroso e sustentável. Conte comigo para tirar qualquer dúvida ou ajustar detalhes! ✨`;
+  }
+}
+
+// 4. Smart Chat Suggestion & AI Virtual Assistant for Nutritionist and Patient
 app.post("/api/ai/chat-suggest", async (req, res) => {
   try {
     const ai = getGeminiClient();
-    const { lastPatientMessage, patientName, objetivo, lastMealPlanSummary } = req.body;
+    const {
+      lastPatientMessage,
+      patientName,
+      objetivo,
+      restricoes,
+      sintomas,
+      lastMealPlanSummary,
+      recentMessages = [],
+      mode = "nutri-suggestion", // "nutri-suggestion" | "patient-direct"
+      intent, // "substitution" | "motivation" | "symptoms" | "schedule" | "general"
+    } = req.body;
+
+    const defaultFallback = getFallbackByIntent(patientName, intent, mode);
 
     if (!ai) {
-      return res.json({
-        suggestion: `Olá ${patientName || ""}! Fico feliz com a sua mensagem. Continue firme no plano alimentar e lembre-se de manter uma excelente hidratação ao longo do dia! ✨`,
-      });
+      return res.json({ suggestion: defaultFallback });
     }
 
-    const prompt = `Dra. Maria Eduarda, Nutricionista Clínica.
-Paciente: ${patientName || "Paciente"}
-Objetivo: ${objetivo || "Saúde e bem-estar"}
-Contexto: ${lastMealPlanSummary || "Acompanhamento ativo"}
-Última mensagem do paciente: "${lastPatientMessage}"
+    // Format recent conversation context (up to last 5 messages)
+    const contextLines = Array.isArray(recentMessages) && recentMessages.length > 0
+      ? recentMessages
+          .slice(-5)
+          .map((m: any) => `${m.sender === "patient" ? (patientName || "Paciente") : "Dra. Maria Eduarda"}: "${(m.text || "").replace(/\n/g, " ")}"`)
+          .join("\n")
+      : "";
 
-Escreva uma resposta acolhedora, técnica e motivadora em português para chat.
-Use emojis pertinentes, esclareça a dúvida com segurança profissional e encoraje a adesão ao plano.`;
+    let intentInstruction = "";
+    if (intent === "substitution") {
+      intentInstruction = `FOCO DA RESPOSTA (SUBSTITUIÇÃO DE ALIMENTOS & TROCAS PRÁTICAS):
+- O paciente tem dúvida sobre o que comer ou trocar.
+- Apresente 2 a 3 opções práticas e equivalentes do mesmo grupo de nutrientes (ex: proteína por proteína de valor biológico semelhante, carbo complexo por carbo complexo).
+- Indique porções claras e práticas (ex: gramas, colheres ou unidades).
+- Respeite RIGOROSAMENTE as restrições alimentares do paciente (${restricoes || "nenhuma restrição relatada"}).
+- Incentive dizendo que flexibilidade inteligente garante constância e prazer no plano!`;
+    } else if (intent === "motivation") {
+      intentInstruction = `FOCO DA RESPOSTA (MOTIVAÇÃO, REFORÇO POSITIVO & ADESÃO):
+- O paciente precisa de incentivo, acolhimento ou celebração de progresso.
+- Elogie o compromisso de manter o contato e o foco no objetivo (${objetivo || "saúde e qualidade de vida"}).
+- Traga uma mensagem inspiradora, lembrando que a consistência diária vence o imediatismo.
+- Finalize com energia acolhedora e palavras de encorajamento profissional!`;
+    } else if (intent === "symptoms") {
+      intentInstruction = `FOCO DA RESPOSTA (ESCLARECER SINTOMA / QUEIXA CLÍNICA):
+- O paciente está relatando desconforto, adaptação metabólica, inchaço, intestino preso, dor de cabeça leve ou fraqueza.
+- Acolha a queixa e explique com clareza a fisiologia habitual em fases de mudança alimentar.
+- Destaque o papel fundamental da hidratação com água, mastigação calma e reposição de eletrólitos/fibras.
+- Oriente com segurança clínica quando procurar atendimento presencial caso o sintoma persista ou se intensifique.`;
+    } else if (intent === "schedule") {
+      intentInstruction = `FOCO DA RESPOSTA (AJUSTE DE HORÁRIOS & ROTINA DE TRABALHO):
+- O paciente tem rotina corrida, reuniões, viagens ou horários variáveis de estudo/trabalho.
+- Dê orientações práticas para adaptar o horário das refeições sem pular nutrientes importantes.
+- Sugira preparações fáceis "para levar" ou opções que não estraguem com facilidade fora da geladeira.
+- Enfatize a tranquilidade de adaptar a dieta à vida real do paciente, e não o oposto.`;
+    } else {
+      intentInstruction = `FOCO DA RESPOSTA (RESPOSTA COMPLETA & ORIENTAÇÃO NUTRICIONAL GERAL):
+- Responda de forma abrangente, empática e acolhedora à última mensagem do paciente.
+- Conecte suas orientações ao objetivo clínico do paciente (${objetivo || "saúde e qualidade de vida"}).`;
+    }
+
+    const isPatientDirect = mode === "patient-direct";
+    const entropyId = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+
+    const prompt = `Você é a Dra. Maria Eduarda, Nutricionista Clínica Funcional Especialista.
+[Atendimento clínico ID: ${entropyId}]
+${isPatientDirect ? "O paciente está interagindo no portal para tirar uma dúvida imediata." : "A nutricionista quer enviar uma resposta profissional, humana, acolhedora e personalizada para o paciente no chat."}
+
+DADOS DO PACIENTE:
+- Nome: ${patientName || "Paciente"}
+- Objetivo Clínico: ${objetivo || "Saúde e bem-estar"}
+- Restrições Alimentares / Alergias: ${restricoes || "Nenhuma relatada"}
+- Sintomas / Queixas Clínicas: ${sintomas || "Nenhum"}
+- Resumo do Plano Alimentar Ativo: ${lastMealPlanSummary || "Plano nutricional ativo balanceado"}
+
+${contextLines ? `HISTÓRICO RECENTE DO CHAT:\n${contextLines}\n` : ""}
+ÚLTIMA MENSAGEM DO PACIENTE:
+"${lastPatientMessage || "Olá Dra! Gostaria de tirar uma dúvida sobre meu plano alimentar."}"
+
+${intentInstruction}
+
+DIRETRIZES OBRIGATÓRIAS:
+1. Responda em português do Brasil com tom acolhedor, altamente profissional, empático, claro e seguro. Use 1 a 3 emojis pertinentes.
+2. Seja DINÂMICA, NATURAL e ESPECÍFICA para a mensagem recebida. NUNCA use respostas genéricas de robô ou frases clichês repetitivas. Varie a construção das frases e as saudações.
+3. ATENÇÃO MÁXIMA ÀS RESTRIÇÕES: NUNCA sugira alimentos que violem as restrições alimentares ou alergias do paciente (${restricoes || "nenhuma"}).
+4. Se o paciente enviou ou mencionou foto de prato/refeição, elogie a escolha, comente sobre a composição de cores, vegetais e fontes proteicas.
+5. Mantenha a resposta com tamanho ideal para mensagem de chat (máximo de 2 a 3 parágrafos concisos e agradáveis de ler).`;
 
     const response = await generateWithRetry(ai, {
       model: GEMINI_MODEL,
       contents: prompt,
       config: {
-        systemInstruction: "Retorne uma resposta JSON direta com o campo 'suggestion'. Sem preâmbulos.",
+        systemInstruction:
+          "Nutricionista Clínica Especialista Dra. Maria Eduarda. Retorne exclusivamente JSON com o campo 'suggestion'. Forneça sempre respostas clínicas únicas, empáticas, bem estruturadas e diretamente alinhadas ao foco clínico solicitado.",
         responseMimeType: "application/json",
-        temperature: 0.2,
+        temperature: 0.7,
         thinkingConfig: {
           thinkingLevel: ThinkingLevel.LOW,
         },
@@ -383,15 +488,12 @@ Use emojis pertinentes, esclareça a dúvida com segurança profissional e encor
       }
     }
 
-    return res.json({
-      suggestion: `Olá ${patientName || ""}! Fico muito feliz em ver seu empenho com o plano. Estou aqui para ajustar qualquer detalhe que precisar! ✨`,
-    });
+    return res.json({ suggestion: defaultFallback });
   } catch (error: any) {
     console.error("Erro ao sugerir resposta de chat:", error?.message || error);
-    const { patientName } = req.body;
-    return res.json({
-      suggestion: `Olá ${patientName || ""}! Conte comigo para alcançar seus objetivos. Vamos ajustando cada refeição conforme a sua rotina! ✨`,
-    });
+    const { patientName, intent, mode } = req.body;
+    const fallback = getFallbackByIntent(patientName, intent, mode);
+    return res.json({ suggestion: fallback });
   }
 });
 

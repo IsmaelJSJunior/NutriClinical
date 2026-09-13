@@ -53,6 +53,8 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({
 
   const [refineInstruction, setRefineInstruction] = useState('');
   const [refining, setRefining] = useState(false);
+  const [refineSuccess, setRefineSuccess] = useState(false);
+  const [refineError, setRefineError] = useState<string | null>(null);
   const [copiedAll, setCopiedCopiedAll] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [copiedCredentials, setCopiedCredentials] = useState(false);
@@ -107,6 +109,9 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({
     if (!refineInstruction.trim()) return;
 
     setRefining(true);
+    setRefineSuccess(false);
+    setRefineError(null);
+
     try {
       const currentPlan: AiNutritionPlan = {
         mealPlan: mealPlanText,
@@ -127,8 +132,12 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({
       setSupplementsText(refined.supplements);
       setDeficienciasText(refined.deficiencias);
       setRefineInstruction('');
-    } catch (err) {
+      setRefineSuccess(true);
+      setTimeout(() => setRefineSuccess(false), 6000);
+    } catch (err: any) {
       console.error('Erro no refinamento com IA:', err);
+      setRefineError(err?.message || 'Falha ao processar ajuste com a IA. Verifique sua conexão e tente novamente.');
+      setTimeout(() => setRefineError(null), 6000);
     } finally {
       setRefining(false);
     }
@@ -678,6 +687,21 @@ _NutriClinical • Dra. Maria Eduarda (Nutrição Clínica & Funcional)_`;
           </div>
         </div>
 
+        {/* Feedback Alerts */}
+        {refineSuccess && (
+          <div className="p-3.5 bg-emerald-500/20 border border-emerald-400/40 rounded-2xl text-emerald-200 text-xs font-bold flex items-center gap-2.5 animate-in fade-in">
+            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>✨ Prescrição ajustada com sucesso pela IA! Clique em <strong>&quot;Salvar Alterações&quot;</strong> acima para gravar no prontuário.</span>
+          </div>
+        )}
+
+        {refineError && (
+          <div className="p-3.5 bg-rose-500/20 border border-rose-400/40 rounded-2xl text-rose-200 text-xs font-bold flex items-center gap-2.5 animate-in fade-in">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{refineError}</span>
+          </div>
+        )}
+
         <form onSubmit={handleMagicRefine} className="flex flex-col sm:flex-row gap-3">
           <input
             type="text"
@@ -690,7 +714,7 @@ _NutriClinical • Dra. Maria Eduarda (Nutrição Clínica & Funcional)_`;
           <button
             type="submit"
             disabled={refining || !refineInstruction.trim()}
-            className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs shadow-md disabled:opacity-50 flex items-center justify-center gap-2 transition active:scale-95 shrink-0"
+            className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs shadow-md disabled:opacity-50 flex items-center justify-center gap-2 transition active:scale-95 shrink-0 cursor-pointer"
           >
             {refining ? (
               <>
@@ -705,6 +729,28 @@ _NutriClinical • Dra. Maria Eduarda (Nutrição Clínica & Funcional)_`;
             )}
           </button>
         </form>
+
+        {/* Quick Refinement Chips */}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider">
+            Sugestões Rápidas:
+          </span>
+          {[
+            '+ Pré-treino prático de rápida absorção',
+            '- Reduzir carboidratos no jantar',
+            '+ Opção de proteína vegetal no almoço',
+            '+ Suplementação para foco e sono restaurador',
+          ].map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              onClick={() => setRefineInstruction(chip)}
+              className="text-xs px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-indigo-100 transition active:scale-95 cursor-pointer font-medium"
+            >
+              {chip}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

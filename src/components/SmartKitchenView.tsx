@@ -14,6 +14,11 @@ import {
   Bookmark,
   Trash2,
   Utensils,
+  Coffee,
+  Dumbbell,
+  Salad,
+  WheatOff,
+  CakeSlice,
 } from 'lucide-react';
 import { RecipeItem } from '../types';
 import { requestRecipesAI } from '../services/ai';
@@ -30,10 +35,20 @@ interface SmartKitchenViewProps {
 
 const SAVED_RECIPES_KEY = 'nutriclinical_saved_recipes_v1';
 
+const RECIPE_CATEGORIES = [
+  { label: 'Populares', query: 'Receitas funcionais populares, equilibradas e práticas para o dia a dia', icon: Flame },
+  { label: 'Café & Desjejum', query: 'Café da manhã funcional rico em proteínas e fibras', icon: Coffee },
+  { label: 'Almoço & Jantar', query: 'Almoço ou jantar funcional equilibrado, colorido e proteico', icon: UtensilsCrossed },
+  { label: 'Pré/Pós Treino', query: 'Opção pós-treino para hipertrofia e rápida recuperação muscular', icon: Dumbbell },
+  { label: 'Low Carb', query: 'Prato low carb leve e saciante com vegetais e gorduras boas', icon: Salad },
+  { label: 'Sem Glúten & Lactose', query: 'Receita funcional naturalmente sem glúten e sem lactose', icon: WheatOff },
+  { label: 'Doce Funcional', query: 'Sobremesa funcional sem açúcar refinado com cacau ou frutas', icon: CakeSlice },
+];
+
 const QUICK_PROMPTS = [
   'Café da manhã rico em proteínas e sem lactose',
   'Jantar low carb rápido em menos de 20 minutos',
-  'Sobremesa saudável funcional sem açúcar',
+  'Sobremesa saudável funcional sem açúcar com cacau',
   'Lanche da tarde prático para levar ao trabalho',
   'Almoço pós-treino para hipertrofia com frango e batata doce',
   'Opção vegetariana balanceada com alto teor de ferro',
@@ -48,9 +63,16 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'generator' | 'saved'>('generator');
   const [query, setQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [quota, setQuota] = useState(() =>
     isPatientPortal ? getPatientRecipeQuota(patientCode) : null
   );
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
 
   useEffect(() => {
     if (isPatientPortal) {
@@ -103,8 +125,10 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
   const handleToggleSave = async (recipe: RecipeItem) => {
     if (isSaved(recipe.nome)) {
       await dataStore.deleteRecipe(recipe.nome);
+      showToast('Receita removida dos favoritos.');
     } else {
       await dataStore.saveRecipe(recipe);
+      showToast('❤️ Receita salva com sucesso nos seus favoritos!');
     }
   };
 
@@ -130,6 +154,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
       );
       if (generated && generated.length > 0) {
         setRecipes(generated);
+        showToast(`✨ ${generated.length} receitas funcionais criadas pela IA!`);
         if (isPatientPortal) {
           const updated = incrementPatientRecipeQuota(patientCode, generated.length);
           setQuota(updated);
@@ -303,6 +328,38 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
               </button>
             </form>
 
+            {/* Category Filter Pills - Responsive 2-line wrap with SVG icons */}
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                Categorias Funcionais:
+              </span>
+              <div className="flex flex-wrap gap-1.5 sm:gap-2">
+                {RECIPE_CATEGORIES.map((cat) => {
+                  const Icon = cat.icon;
+                  const isSelected = selectedCategory === cat.label;
+                  return (
+                    <button
+                      key={cat.label}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(cat.label);
+                        setQuery(cat.query);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer active:scale-95 ${
+                        isSelected
+                          ? 'bg-amber-500 text-white shadow-xs border border-amber-600'
+                          : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/70'
+                      }`}
+                      title={`Selecionar categoria ${cat.label}`}
+                    >
+                      <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-amber-600'}`} />
+                      <span>{cat.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Quick Suggestion Chips */}
             <div>
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
@@ -317,13 +374,28 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
                       setQuery(p);
                       handleGenerate(p);
                     }}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-amber-50 hover:text-amber-800 border border-slate-200 hover:border-amber-200 text-slate-600 transition cursor-pointer"
+                    className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-amber-50 hover:text-amber-800 border border-slate-200 hover:border-amber-200 text-slate-600 transition cursor-pointer active:scale-95"
                   >
                     {p}
                   </button>
                 ))}
               </div>
             </div>
+
+            {/* Active Restrictions or Toast Banner */}
+            {toastMessage && (
+              <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2 animate-in fade-in shadow-2xs">
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{toastMessage}</span>
+              </div>
+            )}
+
+            {patientRestrictions && patientRestrictions !== 'Nenhuma' && (
+              <div className="text-[11px] font-semibold text-amber-800 bg-amber-50/90 border border-amber-200/80 px-3 py-1.5 rounded-xl flex items-center gap-2 w-fit">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                <span>Restrições consideradas pela IA: <strong>{patientRestrictions}</strong></span>
+              </div>
+            )}
           </div>
 
           {/* Recipes Output Grid */}

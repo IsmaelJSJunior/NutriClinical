@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   Utensils,
   Activity,
@@ -20,15 +20,35 @@ import {
   Eye,
   EyeOff,
   ChevronDown,
+  Camera,
+  Upload,
+  Plus,
+  Trash2,
+  ZoomIn,
+  X,
+  Loader2,
+  ArrowLeftRight,
+  Lightbulb,
 } from 'lucide-react';
-import { ReportRecord, ChatMessage } from '../types';
+import { ReportRecord, ChatMessage, PatientPhoto } from '../types';
 import { SimpleLineChart } from './SimpleLineChart';
 import { BlockCopyButton } from './BlockCopyButton';
-import { calculateIMC, copyToClipboard } from '../lib/utils';
+import { calculateIMC, copyToClipboard, compressImageForUpload } from '../lib/utils';
 import { ChatView } from './ChatView';
 import { SmartKitchenView } from './SmartKitchenView';
 import { WaterIntakePanel } from './WaterIntakePanel';
 import { exportClinicalReportPDF } from '../services/pdfExport';
+import { dataStore } from '../services/storage';
+import { CustomSelect, SelectOption } from './CustomSelect';
+import { CustomDatePicker } from './CustomDatePicker';
+
+const PHOTO_POSITION_OPTIONS: SelectOption[] = [
+  { value: 'Frente', label: 'Frente (Tronco / Corpo Inteiro)' },
+  { value: 'Costas', label: 'Costas (Dorsal)' },
+  { value: 'Perfil Direito', label: 'Perfil Direito' },
+  { value: 'Perfil Esquerdo', label: 'Perfil Esquerdo' },
+  { value: 'Livre', label: 'Outro / Livre' },
+];
 
 interface PatientDashboardViewProps {
   patientCode: string;
@@ -45,8 +65,19 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
   messages,
   onLogout,
 }) => {
-  const [activeTab, setActiveTab] = useState<'plan' | 'water' | 'evolution' | 'chat' | 'kitchen'>('plan');
+  const [activeTab, setActiveTab] = useState<'plan' | 'water' | 'evolution' | 'photos' | 'chat' | 'kitchen'>('plan');
   const [showCredentials, setShowCredentials] = useState<boolean>(false);
+
+  // Photo management state
+  const [photoLabel, setPhotoLabel] = useState<string>('Frente');
+  const [photoDate, setPhotoDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState<boolean>(false);
+  const [selectedPhotoPreview, setSelectedPhotoPreview] = useState<PatientPhoto | null>(null);
+  const [compareMode, setCompareMode] = useState<boolean>(false);
+  const [comparePhoto1Id, setComparePhoto1Id] = useState<string>('');
+  const [comparePhoto2Id, setComparePhoto2Id] = useState<string>('');
+  const [photoToast, setPhotoToast] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   // Filter patient's reports sorted chronologically
   const patientHistory = useMemo(() => {
@@ -101,6 +132,98 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
       (m) => m.patientCode.toUpperCase() === patientCode.toUpperCase() && m.sender === 'nutri'
     ).length;
   }, [messages, patientCode]);
+
+  // Consolidate all photos from this patient across all consultations
+  const allPatientPhotos = useMemo(() => {
+    const photosMap = new Map<string, PatientPhoto>();
+    patientHistory.forEach((r) => {
+      (r.formData.fotos || []).forEach((photo) => {
+        if (!photosMap.has(photo.id)) {
+          photosMap.set(photo.id, photo);
+        }
+      });
+    });
+    return Array.from(photosMap.values()).sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
+  }, [patientHistory]);
+
+  const comparePhotoOptions: SelectOption[] = useMemo(() => {
+    return allPatientPhotos.map((p, idx) => ({
+      value: p.id,
+      label: `${p.label} - ${new Date(p.date).toLocaleDateString('pt-BR')} (#${idx + 1})`,
+    }));
+  }, [allPatientPhotos]);
+
+  const consultationOptions: SelectOption[] = useMemo(() => {
+    return [...patientHistory].reverse().map((rep) => {
+      const isLatest = rep.id === latestReport?.id;
+      const dateFormatted = new Date(rep.date).toLocaleDateString('pt-BR');
+      return {
+        value: rep.id,
+        label: isLatest ? `Última (${dateFormatted}) ★` : `Consulta de ${dateFormatted}`,
+      };
+    });
+  }, [patientHistory, latestReport?.id]);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploadingPhoto(true);
+    try {
+      const compressedDataUrl = await compressImageForUpload(file);
+      const newPhoto: PatientPhoto = {
+        id: `photo_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        label: photoLabel,
+        dataUrl: compressedDataUrl,
+        date: photoDate || new Date().toISOString().split('T')[0],
+      };
+
+      const targetReport = latestReport || activeReport;
+      const currentPhotos = targetReport.formData.fotos || [];
+      const updatedReport: ReportRecord = {
+        ...targetReport,
+        formData: {
+          ...targetReport.formData,
+          fotos: [...currentPhotos, newPhoto],
+        },
+      };
+
+      await dataStore.saveReport(updatedReport);
+      setPhotoToast('📸 Foto de evolução salva com sucesso! Disponível para a nutricionista.');
+      setTimeout(() => setPhotoToast(null), 4000);
+    } catch (err) {
+      console.error('Erro ao processar foto:', err);
+      alert('Não foi possível carregar a imagem. Tente novamente.');
+    } finally {
+      setIsUploadingPhoto(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    }
+  };
+
+  const handleDeletePhoto = async (photoId: string) => {
+    if (!window.confirm('Deseja realmente remover esta foto da sua evolução?')) return;
+
+    const targetReport = patientHistory.find((r) =>
+      (r.formData.fotos || []).some((p) => p.id === photoId)
+    ) || latestReport;
+
+    if (!targetReport) return;
+
+    const updatedPhotos = (targetReport.formData.fotos || []).filter((p) => p.id !== photoId);
+    const updatedReport: ReportRecord = {
+      ...targetReport,
+      formData: {
+        ...targetReport.formData,
+        fotos: updatedPhotos,
+      },
+    };
+
+    await dataStore.saveReport(updatedReport);
+    setPhotoToast('Foto removida da sua evolução.');
+    setTimeout(() => setPhotoToast(null), 3000);
+  };
 
   if (!latestReport) {
     return (
@@ -166,27 +289,15 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                 <Calendar className="w-3.5 h-3.5 text-sky-300" />
                 Consulta:
               </span>
-              <div className="relative inline-block">
-                <select
+              <div className="min-w-[210px]">
+                <CustomSelect
                   value={activeReport.id}
-                  onChange={(e) => setSelectedReportId(e.target.value)}
-                  className="bg-white/20 hover:bg-white/30 text-white font-bold text-xs py-1.5 pl-3 pr-8 rounded-xl border border-white/25 backdrop-blur outline-none transition cursor-pointer appearance-none shadow-2xs"
-                >
-                  {[...patientHistory].reverse().map((rep) => {
-                    const isLatest = rep.id === latestReport.id;
-                    const dateFormatted = new Date(rep.date).toLocaleDateString('pt-BR');
-                    return (
-                      <option
-                        key={rep.id}
-                        value={rep.id}
-                        className="text-slate-800 bg-white font-semibold text-xs"
-                      >
-                        {isLatest ? `Última (${dateFormatted}) ★` : `Consulta de ${dateFormatted}`}
-                      </option>
-                    );
-                  })}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-white/80 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  onChange={(val) => setSelectedReportId(val)}
+                  options={consultationOptions}
+                  size="sm"
+                  accentColor="sky"
+                  buttonClassName="bg-white/20 hover:bg-white/30 text-white font-bold text-xs py-1.5 px-3 rounded-xl border border-white/25 backdrop-blur outline-none transition cursor-pointer shadow-2xs"
+                />
               </div>
               {activeReport.id !== latestReport.id && (
                 <button
@@ -232,14 +343,14 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
         </div>
       </div>
 
-      {/* Navigation Tabs - Responsive Chromatic Theming */}
-      <div className="w-full flex items-center gap-1 sm:gap-2 overflow-hidden bg-white/90 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl border border-slate-200/80 shadow-xs">
-        {/* Tab: Cardápio / Prescrição (Emerald) */}
+      {/* Navigation Tabs - Responsive Adaptive Chromatic Theming */}
+      <div className="w-full flex items-center gap-1 sm:gap-1.5 overflow-hidden bg-white/90 backdrop-blur-md p-1.5 sm:p-2 rounded-2xl border border-slate-200/80 shadow-xs">
+        {/* Tab 1: Cardápio / Prescrição (Emerald) */}
         <button
           type="button"
           onClick={() => setActiveTab('plan')}
           title="Meu Cardápio & Treino"
-          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2.5 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer select-none border ${
+          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none border min-w-0 ${
             activeTab === 'plan'
               ? 'bg-emerald-50/90 border-emerald-300 text-emerald-900 shadow-2xs'
               : 'border-transparent text-slate-600 hover:text-emerald-950 hover:bg-emerald-50/40'
@@ -254,15 +365,15 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           >
             <Utensils className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
-          <span className="hidden sm:inline whitespace-nowrap text-[11px] sm:text-xs">Cardápio & Treino</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Cardápio & Treino</span>
         </button>
 
-        {/* Tab: Ingestão Hídrica (Sky) */}
+        {/* Tab 2: Ingestão Hídrica (Sky) */}
         <button
           type="button"
           onClick={() => setActiveTab('water')}
           title="Ingestão Hídrica"
-          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2.5 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer select-none border ${
+          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none border min-w-0 ${
             activeTab === 'water'
               ? 'bg-sky-50/90 border-sky-300 text-sky-900 shadow-2xs'
               : 'border-transparent text-slate-600 hover:text-sky-950 hover:bg-sky-50/40'
@@ -277,15 +388,15 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           >
             <Droplets className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
-          <span className="hidden sm:inline whitespace-nowrap text-[11px] sm:text-xs">Ingestão Hídrica</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Ingestão Hídrica</span>
         </button>
 
-        {/* Tab: Minha Evolução (Purple) */}
+        {/* Tab 3: Minha Evolução (Purple) */}
         <button
           type="button"
           onClick={() => setActiveTab('evolution')}
-          title="Minha Evolução"
-          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2.5 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer select-none border ${
+          title="Minha Evolução Antropométrica"
+          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none border min-w-0 ${
             activeTab === 'evolution'
               ? 'bg-purple-50/90 border-purple-300 text-purple-900 shadow-2xs'
               : 'border-transparent text-slate-600 hover:text-purple-950 hover:bg-purple-50/40'
@@ -300,15 +411,41 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           >
             <Activity className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
-          <span className="hidden sm:inline whitespace-nowrap text-[11px] sm:text-xs">Minha Evolução</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Minha Evolução</span>
         </button>
 
-        {/* Tab: Mensagens / Chat (Blue) */}
+        {/* Tab 4: Fotos de Evolução (Rose - Cor Distinta) */}
+        <button
+          type="button"
+          onClick={() => setActiveTab('photos')}
+          title="Fotos de Evolução Visual"
+          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none border min-w-0 ${
+            activeTab === 'photos'
+              ? 'bg-rose-50/90 border-rose-300 text-rose-900 shadow-2xs'
+              : 'border-transparent text-slate-600 hover:text-rose-950 hover:bg-rose-50/40'
+          }`}
+        >
+          <div
+            className={`w-7 h-7 rounded-xl flex items-center justify-center transition-colors shrink-0 relative ${
+              activeTab === 'photos'
+                ? 'bg-rose-500 text-white shadow-2xs'
+                : 'bg-rose-50 text-rose-500 border border-rose-100'
+            }`}
+          >
+            <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            {allPatientPhotos.length > 0 && (
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-600 border-2 border-white rounded-full"></span>
+            )}
+          </div>
+          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Fotos</span>
+        </button>
+
+        {/* Tab 5: Mensagens / Chat (Blue) */}
         <button
           type="button"
           onClick={() => setActiveTab('chat')}
           title="Falar com a Nutri"
-          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2.5 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer select-none border ${
+          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none border min-w-0 ${
             activeTab === 'chat'
               ? 'bg-blue-50/90 border-blue-300 text-blue-900 shadow-2xs'
               : 'border-transparent text-slate-600 hover:text-blue-950 hover:bg-blue-50/40'
@@ -326,15 +463,15 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
               <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 border-2 border-white rounded-full"></span>
             )}
           </div>
-          <span className="hidden sm:inline whitespace-nowrap text-[11px] sm:text-xs">Falar com a Nutri</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Falar com a Nutri</span>
         </button>
 
-        {/* Tab: Receitas / Cozinha (Orange) */}
+        {/* Tab 6: Receitas / Cozinha (Orange) */}
         <button
           type="button"
           onClick={() => setActiveTab('kitchen')}
           title="Cozinha Inteligente"
-          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2.5 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer select-none border ${
+          className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none border min-w-0 ${
             activeTab === 'kitchen'
               ? 'bg-orange-50/90 border-orange-300 text-orange-900 shadow-2xs'
               : 'border-transparent text-slate-600 hover:text-orange-950 hover:bg-orange-50/40'
@@ -349,7 +486,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           >
             <UtensilsCrossed className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
-          <span className="hidden sm:inline whitespace-nowrap text-[11px] sm:text-xs">Cozinha Inteligente</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Cozinha Inteligente</span>
         </button>
       </div>
 
@@ -503,7 +640,353 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           </div>
         )}
 
-        {/* Tab Content 3: Chat com a Nutricionista */}
+        {/* Tab Content: Fotos de Evolução Visual (Rose) */}
+        {activeTab === 'photos' && (
+          <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            {/* Feedback Toast */}
+            {photoToast && (
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between shadow-2xs">
+                <span>{photoToast}</span>
+                <button onClick={() => setPhotoToast(null)} className="text-rose-500 hover:text-rose-700">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Header / Intro Card */}
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-rose-100 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 shadow-2xs border border-rose-200/80">
+                  <Camera className="w-5 h-5 text-rose-600" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
+                    Evolução Visual
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                      Privado & Seguro
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Acompanhe suas transformações corporais. As imagens ficam visíveis diretamente no painel da sua nutricionista.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                {allPatientPhotos.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setCompareMode(!compareMode)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer active:scale-95 ${
+                      compareMode
+                        ? 'bg-rose-600 text-white border-rose-700 shadow-xs'
+                        : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                    }`}
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                    {compareMode ? 'Fechar Comparador' : 'Comparar Antes & Depois'}
+                  </button>
+                )}
+                <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200/80">
+                  {allPatientPhotos.length} {allPatientPhotos.length === 1 ? 'registro' : 'registros'}
+                </span>
+              </div>
+            </div>
+
+            {/* Side-by-side comparison mode */}
+            {compareMode && allPatientPhotos.length >= 2 && (
+              <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-rose-200 shadow-md space-y-4 animate-in fade-in">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                  <span className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <ArrowLeftRight className="w-4 h-4 text-rose-600" />
+                    Comparador Lado a Lado (Evolução Visual)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCompareMode(false)}
+                    className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {(() => {
+                  const comparePhotoOptions = allPatientPhotos.map((p, idx) => ({
+                    value: p.id,
+                    label: `${p.label} - ${new Date(p.date).toLocaleDateString('pt-BR')} (#${idx + 1})`,
+                  }));
+
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {/* Photo 1 (Antes / Anterior) */}
+                      <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-[11px] font-black text-slate-600 uppercase">Foto 1 (Referência)</span>
+                          <div className="min-w-[190px]">
+                            <CustomSelect
+                              value={comparePhoto1Id || allPatientPhotos[1]?.id}
+                              onChange={(val) => setComparePhoto1Id(val)}
+                              options={comparePhotoOptions}
+                              size="sm"
+                              accentColor="rose"
+                            />
+                          </div>
+                        </div>
+                        {(() => {
+                          const p1 = allPatientPhotos.find((p) => p.id === (comparePhoto1Id || allPatientPhotos[1]?.id)) || allPatientPhotos[1];
+                          return p1 ? (
+                            <div className="space-y-1">
+                              <div className="aspect-3/4 w-full rounded-xl overflow-hidden bg-slate-200 border border-slate-200 shadow-2xs">
+                                <img src={p1.dataUrl} alt={p1.label} className="w-full h-full object-cover" />
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 px-1">
+                                <span>{p1.label}</span>
+                                <span>{new Date(p1.date).toLocaleDateString('pt-BR')}</span>
+                              </div>
+                            </div>
+                          ) : null;
+                        })()}
+                      </div>
+
+                      {/* Photo 2 (Depois / Recente) */}
+                      <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-[11px] font-black text-slate-600 uppercase">Foto 2 (Atual / Recente)</span>
+                          <div className="min-w-[190px]">
+                            <CustomSelect
+                              value={comparePhoto2Id || allPatientPhotos[0]?.id}
+                              onChange={(val) => setComparePhoto2Id(val)}
+                              options={comparePhotoOptions}
+                              size="sm"
+                              accentColor="rose"
+                            />
+                          </div>
+                        </div>
+                        {(() => {
+                          const p2 = allPatientPhotos.find((p) => p.id === (comparePhoto2Id || allPatientPhotos[0]?.id)) || allPatientPhotos[0];
+                          return p2 ? (
+                            <div className="space-y-1">
+                              <div className="aspect-3/4 w-full rounded-xl overflow-hidden bg-slate-200 border border-slate-200 shadow-2xs">
+                                <img src={p2.dataUrl} alt={p2.label} className="w-full h-full object-cover" />
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 px-1">
+                                <span>{p2.label}</span>
+                                <span>{new Date(p2.date).toLocaleDateString('pt-BR')}</span>
+                              </div>
+                            </div>
+                          ) : null;
+                        })()}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* Upload Area Card */}
+            {(() => {
+              const PHOTO_POSITION_OPTIONS = [
+                { value: 'Frente', label: 'Frente (Tronco / Corpo Inteiro)' },
+                { value: 'Costas', label: 'Costas (Dorsal)' },
+                { value: 'Perfil Direito', label: 'Perfil Direito' },
+                { value: 'Perfil Esquerdo', label: 'Perfil Esquerdo' },
+                { value: 'Livre', label: 'Outro / Livre' },
+              ];
+
+              return (
+                <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-xs space-y-3">
+                  <span className="text-xs font-black text-slate-800 uppercase tracking-wider block">
+                    Adicionar Nova Foto de Evolução
+                  </span>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
+                        Ângulo / Posição:
+                      </label>
+                      <CustomSelect
+                        value={photoLabel}
+                        onChange={(val) => setPhotoLabel(val)}
+                        options={PHOTO_POSITION_OPTIONS}
+                        accentColor="rose"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
+                        Data da Foto:
+                      </label>
+                      <CustomDatePicker
+                        value={photoDate}
+                        onChange={(dateStr) => setPhotoDate(dateStr)}
+                        accentColor="rose"
+                        className="w-full"
+                      />
+                    </div>
+
+                    <div>
+                      <input
+                        type="file"
+                        ref={photoInputRef}
+                        accept="image/*"
+                        onChange={handlePhotoUpload}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={isUploadingPhoto}
+                        onClick={() => photoInputRef.current?.click()}
+                        className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-xs transition active:scale-95 cursor-pointer disabled:opacity-50"
+                      >
+                        {isUploadingPhoto ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            Otimizando Foto...
+                          </>
+                        ) : (
+                          <>
+                            <Camera className="w-4 h-4" />
+                            Tirar / Enviar Foto
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-[11px] text-slate-600 bg-amber-50/70 border border-amber-200/60 px-3 py-2 rounded-xl">
+                    <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" />
+                    <p className="font-medium">
+                      <span className="font-bold text-amber-900">Dica:</span> Para comparações precisas, tire as fotos sempre no mesmo local, com a mesma iluminação e distância.
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Gallery Grid */}
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3.5">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <span className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                  Galeria de Fotos ({allPatientPhotos.length})
+                </span>
+                <span className="text-[11px] text-slate-400 font-medium">
+                  Clique em qualquer foto para ampliar
+                </span>
+              </div>
+
+              {allPatientPhotos.length === 0 ? (
+                <div className="py-12 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-2">
+                  <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center mx-auto">
+                    <Camera className="w-6 h-6" />
+                  </div>
+                  <p className="text-sm font-bold text-slate-700">Nenhuma foto enviada ainda</p>
+                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                    Tire sua primeira foto corporal (Frente, Costas ou Perfil) para começar a acompanhar visualmente seus resultados com a nutricionista!
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                  {allPatientPhotos.map((photo) => (
+                    <div
+                      key={photo.id}
+                      className="group relative rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-xs hover:shadow-md hover:border-rose-300 transition-all flex flex-col"
+                    >
+                      <div
+                        onClick={() => setSelectedPhotoPreview(photo)}
+                        className="aspect-3/4 w-full overflow-hidden bg-slate-100 cursor-pointer relative"
+                      >
+                        <img
+                          src={photo.dataUrl}
+                          alt={photo.label}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                        <div className="absolute inset-0 bg-slate-950/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <span className="p-2 rounded-xl bg-white/90 text-slate-800 shadow-sm">
+                            <ZoomIn className="w-4 h-4" />
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="p-2.5 bg-white flex items-center justify-between gap-1.5 border-t border-slate-100">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-extrabold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-md block truncate">
+                            {photo.label}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-bold block mt-0.5">
+                            {new Date(photo.date).toLocaleDateString('pt-BR')}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePhoto(photo.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0"
+                          title="Excluir foto"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Lightbox Modal */}
+            {selectedPhotoPreview && (
+              <div
+                onClick={() => setSelectedPhotoPreview(null)}
+                className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-white rounded-3xl overflow-hidden max-w-lg w-full shadow-2xl border border-slate-200 space-y-3 p-4 animate-in zoom-in-95"
+                >
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                    <div className="flex items-center gap-2">
+                      <Camera className="w-4 h-4 text-rose-600" />
+                      <h4 className="font-extrabold text-slate-900 text-sm">{selectedPhotoPreview.label}</h4>
+                      <span className="text-xs text-slate-400 font-bold">
+                        {new Date(selectedPhotoPreview.date).toLocaleDateString('pt-BR')}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => setSelectedPhotoPreview(null)}
+                      className="p-1 rounded-full text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <div className="max-h-[70vh] overflow-hidden rounded-2xl bg-slate-100 flex items-center justify-center">
+                    <img
+                      src={selectedPhotoPreview.dataUrl}
+                      alt={selectedPhotoPreview.label}
+                      className="max-h-[70vh] w-auto object-contain"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
+                    <span>NutriClinical • Evolução Visual</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleDeletePhoto(selectedPhotoPreview.id);
+                        setSelectedPhotoPreview(null);
+                      }}
+                      className="text-rose-600 hover:text-rose-700 font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Excluir foto
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab Content: Chat com a Nutricionista */}
         {activeTab === 'chat' && (
           <div>
             <ChatView

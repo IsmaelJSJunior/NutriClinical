@@ -31,10 +31,11 @@ async function fetchWithRetry(url: string, options: RequestInit, retries = 2): P
 }
 
 export async function requestMealPlanAI(formData: PatientFormData): Promise<AiNutritionPlan> {
-  // Context compression: send only strictly necessary clinical fields
+  // Enriched clinical payload with full anthropometric and biological variables
   const compactPayload = {
     nome: formData.nome?.trim(),
     idade: formData.idade?.trim(),
+    sexo: formData.sexo,
     peso: formData.peso?.trim(),
     altura: formData.altura?.trim(),
     objetivo: formData.objetivo?.trim(),
@@ -43,6 +44,13 @@ export async function requestMealPlanAI(formData: PatientFormData): Promise<AiNu
     sintomas: formData.sintomas?.trim(),
     tipoDieta: formData.tipoDieta?.trim(),
     calorias: formData.calorias?.trim(),
+    agua: formData.agua?.trim(),
+    percentualGordura: formData.percentualGordura?.trim(),
+    classificacaoGordura: formData.classificacaoGordura?.trim(),
+    densidadeCorporal: formData.densidadeCorporal?.trim(),
+    cintura: formData.cintura?.trim(),
+    abdomen: formData.abdomen?.trim(),
+    quadril: formData.quadril?.trim(),
     observacoes: formData.observacoes?.trim(),
     instrucoesIA: formData.instrucoesIA?.trim(),
   };
@@ -93,22 +101,49 @@ export async function requestRecipesAI(
   return data.recipes || [];
 }
 
+export interface ChatAiOptions {
+  restricoes?: string;
+  sintomas?: string;
+  recentMessages?: { sender: string; text: string }[];
+  mode?: 'nutri-suggestion' | 'patient-direct';
+  intent?: 'substitution' | 'motivation' | 'symptoms' | 'schedule' | 'general';
+}
+
 export async function requestChatSuggestionAI(
   lastPatientMessage: string,
   patientName: string,
   objetivo?: string,
-  lastMealPlanSummary?: string
+  lastMealPlanSummary?: string,
+  options?: ChatAiOptions
 ): Promise<string> {
-  // Truncate and compress context for faster generation and lower token overhead
   const data = await fetchWithRetry('/api/ai/chat-suggest', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      lastPatientMessage: (lastPatientMessage || '').trim().slice(-300),
+      lastPatientMessage: (lastPatientMessage || '').trim().slice(-600),
       patientName: (patientName || '').trim(),
       objetivo: (objetivo || '').trim(),
-      lastMealPlanSummary: (lastMealPlanSummary || '').trim().slice(0, 150),
+      restricoes: (options?.restricoes || '').trim(),
+      sintomas: (options?.sintomas || '').trim(),
+      lastMealPlanSummary: (lastMealPlanSummary || '').trim().slice(0, 400),
+      recentMessages: options?.recentMessages || [],
+      mode: options?.mode || 'nutri-suggestion',
+      intent: options?.intent || 'general',
     }),
   });
   return data.suggestion || 'Olá! Como posso ajudar você hoje? ✨';
 }
+
+export async function requestPatientDirectAIAnswer(
+  question: string,
+  patientName: string,
+  objetivo?: string,
+  lastMealPlanSummary?: string,
+  options?: ChatAiOptions
+): Promise<string> {
+  return requestChatSuggestionAI(question, patientName, objetivo, lastMealPlanSummary, {
+    ...options,
+    mode: 'patient-direct',
+  });
+}
+

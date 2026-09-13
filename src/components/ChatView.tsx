@@ -13,6 +13,13 @@ import {
   Eye,
   FileText,
   MessageSquare,
+  Bot,
+  HelpCircle,
+  AlertCircle,
+  RefreshCw,
+  HeartHandshake,
+  Clock,
+  ChevronDown,
 } from 'lucide-react';
 import { ChatMessage, ReportRecord } from '../types';
 import { dataStore } from '../services/storage';
@@ -44,8 +51,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [inputText, setInputText] = useState('');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [aiDrafting, setAiDrafting] = useState(false);
+  const [aiMenuOpen, setAiMenuOpen] = useState(false);
+  const [aiToast, setAiToast] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const showAiToast = (msg: string) => {
+    setAiToast(msg);
+    setTimeout(() => setAiToast(null), 4500);
+  };
+  const showAiError = (msg: string) => {
+    setAiError(msg);
+    setTimeout(() => setAiError(null), 4500);
+  };
 
   // Filter consultations history for this specific patient
   const patientHistory = reports
@@ -111,23 +130,35 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
   };
 
-  // Nutritionist AI Assistant: Generate Suggested Reply
-  const handleGenerateAiReply = async () => {
+  // Nutritionist AI Assistant: Generate Suggested Reply with Intent
+  const handleGenerateAiReply = async (intent: 'general' | 'substitution' | 'motivation' | 'symptoms' | 'schedule' = 'general') => {
+    setAiMenuOpen(false);
     const lastPatientMsg = [...patientMessages]
       .reverse()
       .find((m) => m.sender === 'patient');
 
     setAiDrafting(true);
+    setAiError(null);
     try {
+      const recentHistory = patientMessages.slice(-5).map((m) => ({ sender: m.sender, text: m.text }));
       const suggestion = await requestChatSuggestionAI(
-        lastPatientMsg?.text || 'Olá Dra! Gostaria de tirar uma dúvida sobre o plano alimentar.',
+        lastPatientMsg?.text || (lastPatientMsg?.imageUrl ? 'Enviei uma foto de refeição para acompanhamento' : 'Olá Dra! Gostaria de tirar uma dúvida sobre o plano alimentar.'),
         patientName,
         currentSelectedReport?.formData.objetivo || 'Emagrecimento',
-        currentSelectedReport?.aiMealPlan || 'Plano ativo'
+        currentSelectedReport?.aiMealPlan || 'Plano ativo',
+        {
+          restricoes: currentSelectedReport?.formData.restricoes,
+          sintomas: currentSelectedReport?.formData.sintomas,
+          recentMessages: recentHistory,
+          mode: 'nutri-suggestion',
+          intent,
+        }
       );
       setInputText(suggestion);
-    } catch (err) {
+      showAiToast('✨ Sugestão gerada pela IA aplicada no campo de texto! Revise antes de enviar.');
+    } catch (err: any) {
       console.error('Erro ao gerar sugestão de resposta:', err);
+      showAiError(err?.message || 'Falha ao consultar a IA. Tente novamente.');
     } finally {
       setAiDrafting(false);
     }
@@ -205,6 +236,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
         ) : (
           patientMessages.map((m) => {
             const isMe = m.sender === senderRole;
+            const isAiAssistant = m.text.includes('Assistente Virtual IA');
+            const cleanText = isAiAssistant
+              ? m.text.replace(/🤖\s*\*\[Dra\. Maria Eduarda • Assistente Virtual IA\]\*\s*\n*/g, '')
+              : m.text;
 
             return (
               <div
@@ -217,9 +252,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       ? senderRole === 'nutri'
                         ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-br-xs'
                         : 'bg-gradient-to-r from-sky-600 to-indigo-600 text-white rounded-br-xs'
+                      : isAiAssistant
+                      ? 'bg-emerald-50 text-slate-800 border border-emerald-200/90 rounded-bl-xs'
                       : 'bg-slate-100 text-slate-800 rounded-bl-xs'
                   }`}
                 >
+                  {/* AI Virtual Assistant Badge */}
+                  {isAiAssistant && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider mb-2 border border-emerald-300/80 shadow-2xs">
+                      <Sparkles className="w-3 h-3 text-emerald-600" />
+                      <span>Dra. Maria Eduarda • Assistente Virtual IA</span>
+                    </div>
+                  )}
+
                   {/* Attached Meal Photo */}
                   {m.imageUrl && (
                     <div className="mb-2 rounded-xl sm:rounded-2xl overflow-hidden border border-white/20">
@@ -231,7 +276,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     </div>
                   )}
 
-                  <p className="whitespace-pre-wrap">{m.text}</p>
+                  <p className="whitespace-pre-wrap">{cleanText}</p>
 
                   <div
                     className={`flex items-center justify-end gap-1 mt-1 text-[10px] ${
@@ -251,6 +296,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             );
           })
         )}
+
         <div ref={messagesEndRef} />
       </div>
 
@@ -265,6 +311,81 @@ export const ChatView: React.FC<ChatViewProps> = ({
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+      )}
+
+      {/* Toast and Error Notifications */}
+      {aiToast && (
+        <div className="mb-2 p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2 animate-in fade-in shadow-2xs shrink-0">
+          <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{aiToast}</span>
+        </div>
+      )}
+
+      {aiError && (
+        <div className="mb-2 p-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center gap-2 animate-in fade-in shadow-2xs shrink-0">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{aiError}</span>
+        </div>
+      )}
+
+      {/* Nutritionist AI Suggestion Drawer */}
+      {aiMenuOpen && senderRole === 'nutri' && (
+        <div className="mb-2 p-3 rounded-2xl bg-white border border-emerald-200 shadow-md space-y-2 animate-in fade-in zoom-in-95 shrink-0">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-black uppercase text-emerald-800 tracking-wider flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+              Sugerir Resposta com IA (Escolha o Foco Clínico)
+            </span>
+            <button
+              onClick={() => setAiMenuOpen(false)}
+              className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleGenerateAiReply('general')}
+              className="text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 text-xs font-bold border border-slate-200/80 hover:border-emerald-300 transition active:scale-95 cursor-pointer flex items-center gap-2"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>Resposta Completa & Acolhedora</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateAiReply('substitution')}
+              className="text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 text-xs font-bold border border-slate-200/80 hover:border-emerald-300 transition active:scale-95 cursor-pointer flex items-center gap-2"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <span>Sugestão de Substituição Segura</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateAiReply('motivation')}
+              className="text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 text-xs font-bold border border-slate-200/80 hover:border-emerald-300 transition active:scale-95 cursor-pointer flex items-center gap-2"
+            >
+              <HeartHandshake className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>Mensagem de Motivação & Foco</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateAiReply('symptoms')}
+              className="text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 text-xs font-bold border border-slate-200/80 hover:border-emerald-300 transition active:scale-95 cursor-pointer flex items-center gap-2"
+            >
+              <Stethoscope className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span>Esclarecer Queixa / Sintoma</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateAiReply('schedule')}
+              className="text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 text-xs font-bold border border-slate-200/80 hover:border-emerald-300 transition active:scale-95 cursor-pointer flex items-center gap-2"
+            >
+              <Clock className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+              <span>Ajuste de Horários e Rotina</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -289,21 +410,31 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <ImageIcon className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
           </button>
 
-          {/* Minimalist AI Quick Reply Button (Sparkles only on the same line) */}
+          {/* Nutritionist AI Suggestion Menu Button (Exclusive to Nutritionist) */}
           {senderRole === 'nutri' && (
-            <button
-              type="button"
-              onClick={handleGenerateAiReply}
-              disabled={aiDrafting}
-              className="p-2 sm:p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 hover:text-emerald-800 border border-emerald-200/80 transition flex items-center justify-center active:scale-95 cursor-pointer shrink-0 disabled:opacity-50 shadow-2xs"
-              title="Sugerir Resposta Inteligente com IA"
-            >
-              {aiDrafting ? (
-                <Loader2 className="w-4 h-4 sm:w-4.5 sm:h-4.5 animate-spin text-emerald-600" />
-              ) : (
-                <Sparkles className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-emerald-600" />
-              )}
-            </button>
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => handleGenerateAiReply('general')}
+                disabled={aiDrafting}
+                className="p-2 sm:p-2.5 rounded-l-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 hover:text-emerald-800 border border-emerald-200/80 transition flex items-center justify-center active:scale-95 cursor-pointer shrink-0 disabled:opacity-50 shadow-2xs"
+                title="Sugerir Resposta Inteligente com IA"
+              >
+                {aiDrafting ? (
+                  <Loader2 className="w-4 h-4 sm:w-4.5 sm:h-4.5 animate-spin text-emerald-600" />
+                ) : (
+                  <Sparkles className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-emerald-600" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAiMenuOpen(!aiMenuOpen)}
+                className="p-2 sm:p-2.5 rounded-r-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 hover:text-emerald-800 border-y border-r border-emerald-200/80 transition flex items-center justify-center active:scale-95 cursor-pointer shrink-0 shadow-2xs"
+                title="Opções de Foco Clínico da IA"
+              >
+                <ChevronDown className="w-3 h-3 text-emerald-600" />
+              </button>
+            </div>
           )}
 
           {/* Message Input */}

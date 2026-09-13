@@ -7,7 +7,7 @@ interface CustomDatePickerProps {
   onChange: (dateStr: string) => void;
   minDate?: string;
   maxDate?: string;
-  accentColor?: 'purple' | 'emerald' | 'sky';
+  accentColor?: 'purple' | 'emerald' | 'sky' | 'rose';
   label?: string;
   placeholder?: string;
   className?: string;
@@ -153,6 +153,14 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
       bgLight: 'bg-sky-50',
       borderLight: 'border-sky-200',
       iconColor: 'text-sky-600',
+    },
+    rose: {
+      btnHover: 'hover:border-rose-300 focus:ring-rose-500',
+      activeBg: 'bg-rose-600 text-white font-bold shadow-xs',
+      textAccent: 'text-rose-700',
+      bgLight: 'bg-rose-50',
+      borderLight: 'border-rose-200',
+      iconColor: 'text-rose-600',
     },
   };
 

@@ -22,8 +22,10 @@ import {
   Calendar,
   Sparkles,
   Pin,
+  Eye,
+  X,
 } from 'lucide-react';
-import { ReportRecord, ChatMessage } from '../types';
+import { ReportRecord, ChatMessage, PatientPhoto } from '../types';
 import { SimpleLineChart } from './SimpleLineChart';
 import { calculateIMC } from '../lib/utils';
 import { HistoryDropdown } from './HistoryDropdown';
@@ -63,6 +65,7 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
   const [sortBy, setSortBy] = useState<string>('unread');
   const [selectedConsultationMap, setSelectedConsultationMap] = useState<Record<string, string>>({});
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [selectedPhotoPreview, setSelectedPhotoPreview] = useState<PatientPhoto | null>(null);
 
   // Prontuários Fixados sincronizados em tempo real entre dispositivos
   const pinnedCodes = usePinnedPatientCodes();
@@ -304,6 +307,15 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
             const { sum: somaDobras } = getSomaDobras(activeFormData);
             const waterGoalMl = getWaterGoalMl(activeFormData.peso, activeFormData.agua);
             const patientPhotos = activeFormData.fotos || [];
+            // Agrega todas as fotos de todas as consultas deste paciente (para histórico visual unificado)
+            const allPatientPhotos = Array.from(
+              new Map(
+                p.history
+                  .flatMap((r) => r.formData.fotos || [])
+                  .map((photo) => [photo.id || photo.dataUrl, photo])
+              ).values()
+            );
+            const photosToDisplay = patientPhotos.length > 0 ? patientPhotos : allPatientPhotos;
 
             return (
               <div
@@ -339,6 +351,12 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
                           <span className="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full animate-pulse flex items-center gap-0.5 shadow-2xs">
                             <MessageSquare className="w-2.5 h-2.5" />
                             {p.unreadCount} nova{p.unreadCount > 1 ? 's' : ''}
+                          </span>
+                        )}
+                        {allPatientPhotos.length > 0 && (
+                          <span className="bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold px-1.5 py-0.2 rounded-md flex items-center gap-1 shadow-2xs">
+                            <Camera className="w-2.5 h-2.5 text-rose-600" />
+                            {allPatientPhotos.length} foto{allPatientPhotos.length > 1 ? 's' : ''}
                           </span>
                         )}
                       </div>
@@ -761,28 +779,49 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
                       </div>
 
                       {/* Photo Gallery (if photos exist) */}
-                      {patientPhotos.length > 0 && (
-                        <div className="p-3 rounded-xl bg-slate-50/70 border border-slate-100 space-y-2">
-                          <div className="flex items-center justify-between pb-1 border-b border-slate-200/60">
+                      {photosToDisplay.length > 0 && (
+                        <div className="p-3.5 rounded-2xl bg-rose-50/40 border border-rose-100/80 space-y-2.5">
+                          <div className="flex items-center justify-between pb-1.5 border-b border-rose-100">
                             <span className="text-[11px] font-extrabold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                              <Camera className="w-3 h-3 text-indigo-600" />
+                              <Camera className="w-3.5 h-3.5 text-rose-600" />
                               Galeria de Evolução Fotográfica
                             </span>
-                            <span className="text-[10px] text-slate-400 font-bold">
-                              {patientPhotos.length} foto{patientPhotos.length > 1 ? 's' : ''}
+                            <span className="text-[10px] text-rose-700 bg-rose-100/60 font-bold px-2 py-0.5 rounded-full">
+                              {photosToDisplay.length} foto{photosToDisplay.length > 1 ? 's' : ''}
                             </span>
                           </div>
 
                           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
-                            {patientPhotos.map((photo) => (
-                              <div key={photo.id} className="rounded-xl overflow-hidden border border-slate-200 bg-white shadow-2xs">
-                                <div className="aspect-3/4 w-full overflow-hidden bg-slate-100">
-                                  <img src={photo.dataUrl} alt={photo.label} className="w-full h-full object-cover" />
+                            {photosToDisplay.map((photo) => (
+                              <div
+                                key={photo.id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedPhotoPreview(photo);
+                                }}
+                                className="group cursor-pointer rounded-xl overflow-hidden border border-slate-200 bg-white shadow-2xs hover:shadow-md hover:border-rose-300 transition"
+                                title="Clique para ampliar"
+                              >
+                                <div className="aspect-3/4 w-full overflow-hidden bg-slate-100 relative">
+                                  <img
+                                    src={photo.dataUrl}
+                                    alt={photo.label}
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                    loading="lazy"
+                                  />
+                                  <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                    <Eye className="w-4 h-4 text-white drop-shadow" />
+                                  </div>
                                 </div>
-                                <div className="p-1 bg-white text-center">
-                                  <span className="text-[9px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-1 rounded block truncate">
+                                <div className="p-1.5 bg-white space-y-0.5">
+                                  <span className="text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-100 px-1 rounded block truncate text-center">
                                     {photo.label}
                                   </span>
+                                  {photo.date && (
+                                    <span className="text-[8px] text-slate-400 font-medium block text-center truncate">
+                                      {new Date(photo.date).toLocaleDateString('pt-BR')}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             ))}
@@ -878,6 +917,46 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
         }}
         onClose={() => setReportToDelete(null)}
       />
+
+      {/* Visual Evolution Lightbox / Modal */}
+      {selectedPhotoPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          onClick={() => setSelectedPhotoPreview(null)}
+        >
+          <div
+            className="relative max-w-2xl w-full bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-white/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between p-3.5 bg-slate-800/90 border-b border-white/10 text-white">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold px-2 py-0.5 rounded bg-rose-600 text-white uppercase tracking-wider">
+                  {selectedPhotoPreview.label}
+                </span>
+                {selectedPhotoPreview.date && (
+                  <span className="text-xs text-slate-300">
+                    {new Date(selectedPhotoPreview.date).toLocaleDateString('pt-BR')}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPhotoPreview(null)}
+                className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-3 bg-black flex items-center justify-center max-h-[75vh] overflow-hidden">
+              <img
+                src={selectedPhotoPreview.dataUrl}
+                alt={selectedPhotoPreview.label}
+                className="max-h-[72vh] w-auto max-w-full object-contain rounded-lg shadow-md"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
