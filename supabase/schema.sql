@@ -14,7 +14,8 @@
 
 -- ---------------------------------------------------------------------
 -- 1. PERFIS
---    role = 'admin'   -> dono da plataforma (cria e gerencia os profissionais)
+--    role = 'admin'   -> dono da plataforma: cria e gerencia os profissionais e também
+--                        atende os PRÓPRIOS pacientes (não vê os dos outros)
 --    role = 'nutri'   -> profissional de saúde (qualquer profissão)
 --    role = 'patient' -> paciente, sempre ligado a UM profissional (nutri_id)
 -- ---------------------------------------------------------------------
@@ -45,7 +46,7 @@ alter table public.profiles add constraint patient_needs_owner
 -- "security definer" = rodam com permissão do dono, para poder ler profiles.
 create or replace function public.is_nutri()
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.profiles where id = auth.uid() and role = 'nutri' and active);
+  select exists (select 1 from public.profiles where id = auth.uid() and role in ('nutri', 'admin') and active);
 $$;
 
 create or replace function public.my_patient_code()
@@ -60,7 +61,7 @@ $$;
 -- Dono dos dados de quem está logado: o próprio profissional, ou o profissional do paciente.
 create or replace function public.my_owner_id()
 returns uuid language sql stable security definer set search_path = public as $$
-  select case when role = 'nutri' then id else nutri_id end
+  select case when role in ('nutri', 'admin') then id else nutri_id end
     from public.profiles where id = auth.uid();
 $$;
 
@@ -79,7 +80,7 @@ returns table (display_name text, full_name text, profession text, council text)
 language sql stable security definer set search_path = public as $$
   select p.display_name, p.full_name, p.profession, p.council
     from public.profiles p
-   where p.id = public.my_owner_id() and p.role = 'nutri';
+   where p.id = public.my_owner_id() and p.role in ('nutri', 'admin');
 $$;
 revoke all on function public.get_my_professional() from public, anon;
 grant execute on function public.get_my_professional() to authenticated;

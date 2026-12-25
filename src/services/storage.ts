@@ -160,8 +160,7 @@ export class DataStore {
       this.setStatus('offline');
       return;
     }
-    if (next.role === 'guest' || next.role === 'admin') {
-      // Visitante e administrador não carregam prontuários (o admin usa o próprio painel)
+    if (next.role === 'guest') {
       this.setStatus('synced');
       return;
     }
@@ -195,7 +194,7 @@ export class DataStore {
   }
 
   private isNutri(): boolean {
-    return this.auth.role === 'nutri';
+    return this.auth.role === 'nutri' || this.auth.role === 'admin';
   }
 
   private requireLogin(): void {

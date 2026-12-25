@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Loader2 } from 'lucide-react';
-import { signInPatient } from '../services/auth';
+import { signInPatient, BeforeEnter } from '../services/auth';
 import { Modal, FormError } from './ui/Modal';
 import { Brand } from './ui/Brand';
 import { PasswordField } from './ui/PasswordField';
@@ -8,11 +8,11 @@ import { PasswordField } from './ui/PasswordField';
 interface PatientLoginModalProps {
   isOpen?: boolean;
   onClose: () => void;
-  onSuccess: (patientCode: string) => void;
+  beforeEnter?: BeforeEnter;
 }
 
 /** Entrada do PACIENTE: código de acesso + senha (entregues pelo profissional). */
-export const PatientLoginModal: React.FC<PatientLoginModalProps> = ({ isOpen = true, onClose, onSuccess }) => {
+export const PatientLoginModal: React.FC<PatientLoginModalProps> = ({ isOpen = true, onClose, beforeEnter }) => {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -26,8 +26,7 @@ export const PatientLoginModal: React.FC<PatientLoginModalProps> = ({ isOpen = t
     setSubmitting(true);
     setError(null);
     try {
-      const session = await signInPatient(code, password);
-      onSuccess(session.patientCode || code.trim().toUpperCase());
+      await signInPatient(code, password, beforeEnter);
       onClose();
     } catch (err: any) {
       setError(`${err?.message || 'Não foi possível entrar.'} Se esqueceu a senha, peça uma nova ao seu profissional.`);

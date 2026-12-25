@@ -26,6 +26,7 @@ import { ProfessionalInfo } from '../services/auth';
 import { Modal, FormError } from './ui/Modal';
 import { ProfessionalFields } from './AccountModals';
 import { PasswordField } from './ui/PasswordField';
+import { genderFromName } from '../lib/professionalTitle';
 
 interface Props {
   onToast: (msg: string) => void;
@@ -52,7 +53,7 @@ function initials(name: string): string {
 
 /** Texto pronto para enviar ao profissional (WhatsApp/e-mail) com os dados de acesso. */
 function accessMessage(name: string, email: string, password: string): string {
-  return `Olá, ${name.split(' ')[0]}! Sua conta na plataforma NutriClinical foi criada.\n\nAcesse: ${window.location.origin}\nE-mail: ${email}\nSenha provisória: ${password}\n\nNo primeiro acesso, troque a senha em "Esqueci minha senha".`;
+  return `Olá, ${name}! Sua conta na plataforma NutriClinical foi criada.\n\nAcesse: ${window.location.origin}\nE-mail: ${email}\nSenha: ${password}`;
 }
 
 const CopyButton: React.FC<{ text: string; label?: string }> = ({ text, label = 'Copiar' }) => {
@@ -366,11 +367,11 @@ export const AdminDashboardView: React.FC<Props> = ({ onToast }) => {
               {[
                 ['Profissional', credentials.name],
                 ['E-mail', credentials.email],
-                ['Senha provisória', credentials.password],
+                ['Senha', credentials.password],
               ].map(([k, v]) => (
                 <div key={k} className="flex items-center justify-between gap-4 px-4 py-3">
                   <dt className="text-[13px] text-slate-500">{k}</dt>
-                  <dd className={`truncate text-sm text-ink ${k === 'Senha provisória' ? 'font-mono tracking-wider' : 'font-medium'}`}>{v}</dd>
+                  <dd className={`truncate text-sm text-ink ${k === 'Senha' ? 'font-mono tracking-wider' : 'font-medium'}`}>{v}</dd>
                 </div>
               ))}
             </dl>
@@ -412,8 +413,10 @@ const CreateProfessionalModal: React.FC<{
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!info.fullName.trim()) return setError('Informe o nome completo.');
+    if (!genderFromName(info.displayName)) return setError('Selecione Homem ou Mulher.');
+    if (!info.profession) return setError('Selecione a profissão.');
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Informe um e-mail válido.');
-    if (password.length < 8) return setError('A senha provisória precisa ter pelo menos 8 caracteres.');
+    if (password.length < 8) return setError('A senha precisa ter pelo menos 8 caracteres.');
     setSaving(true);
     setError(null);
     try {
@@ -445,7 +448,7 @@ const CreateProfessionalModal: React.FC<{
           </div>
           <div>
             <div className="flex items-baseline justify-between">
-              <label className="label" htmlFor="new-pass">Senha provisória</label>
+              <label className="label" htmlFor="new-pass">Senha</label>
               <button type="button" className="py-1.5 text-[13px] font-medium text-brand-700 hover:text-brand-900" onClick={() => setPassword(generateInitialPassword())}>
                 Gerar outra
               </button>
@@ -569,7 +572,7 @@ const ResetPasswordModal: React.FC<{
     >
       <form onSubmit={submit} noValidate>
         <FormError>{error}</FormError>
-        <label className="label" htmlFor="reset-pass">Nova senha provisória</label>
+        <label className="label" htmlFor="reset-pass">Nova senha</label>
         <PasswordField id="reset-pass" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         <div className="mt-6 flex justify-end gap-3">
           <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Cancelar</button>

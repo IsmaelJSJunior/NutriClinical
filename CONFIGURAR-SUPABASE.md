@@ -85,8 +85,8 @@ npm run dev
 ```
 
 E abra http://localhost:8083. Confira:
-1. Clique em **Entrar** e use o e-mail e a senha do passo 5. Deve abrir o **painel de administrador**.
-2. Clique em **Novo profissional**, preencha os dados e crie a conta. Copie a senha provisória que aparece.
+1. Clique em **Entrar** e use o e-mail e a senha do passo 5. Deve abrir o seu **painel de profissional**.
+2. Toque em **Administração** (ícone de escudo no topo) → **Novo profissional**, preencha os dados e crie a conta. Copie a senha que aparece.
 3. Saia (menu no canto superior direito → **Sair**) e entre com o e-mail e a senha do profissional.
 4. Crie uma **Nova consulta** com código (ex.: `TESTE1`) e senha (mínimo de 6 caracteres) para o paciente.
 5. Saia, clique em **Sou paciente** e entre com `TESTE1` + a senha. Deve aparecer **só** o plano desse paciente.

@@ -812,7 +812,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       )}
 
       {/* Main Anamnese Form */}
-      <form onSubmit={handleSubmit} className="space-y-3">
+      <form onSubmit={handleSubmit} noValidate className="space-y-3">
         {/* Section 1: Identificação & Credenciais */}
         <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm space-y-3">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
@@ -1510,24 +1510,19 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemovePhoto(photo.id)}
-                      className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-rose-600/90 hover:bg-rose-700 text-white flex items-center justify-center transition opacity-0 group-hover:opacity-100 cursor-pointer shadow-xs"
+                      className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-rose-600/90 hover:bg-rose-700 text-white flex items-center justify-center transition sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 cursor-pointer shadow-xs"
                       title="Excluir foto"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
                   </div>
                   <div className="p-1.5 bg-white border-t border-slate-100">
-                    <select
+                    <CustomSelect
                       value={photo.label}
-                      onChange={(e) => handleChangePhotoLabel(photo.id, e.target.value)}
-                      className="w-full text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-md py-1 px-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
-                    >
-                      <option value="Frente">Frente</option>
-                      <option value="Costas">Costas</option>
-                      <option value="Perfil Direito">Perfil Direito</option>
-                      <option value="Perfil Esquerdo">Perfil Esquerdo</option>
-                      <option value="Livre">Livre / Detalhe</option>
-                    </select>
+                      onChange={(label) => handleChangePhotoLabel(photo.id, label)}
+                      options={['Frente', 'Costas', 'Perfil Direito', 'Perfil Esquerdo', { value: 'Livre', label: 'Livre / Detalhe' }]}
+                      size="sm"
+                    />
                   </div>
                 </div>
               ))}

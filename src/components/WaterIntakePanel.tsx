@@ -1,3 +1,4 @@
+import { Toast } from './Toast';
 import React, { useState, useEffect } from 'react';
 import {
   Droplets,
@@ -34,6 +35,7 @@ export const WaterIntakePanel: React.FC<WaterIntakePanelProps> = ({
 
   const [selectedCup, setSelectedCup] = useState<number>(250);
   const [hasCelebrated, setHasCelebrated] = useState(false);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
 
   const goalMl = intake?.goalMl || defaultGoalMl || 2500;
   const currentMl = intake?.currentMl || 0;
@@ -75,7 +77,7 @@ export const WaterIntakePanel: React.FC<WaterIntakePanelProps> = ({
     try {
       await saveWaterIntake(updatedRecord);
     } catch (err: any) {
-      window.alert(err?.message || 'Não foi possível registrar a água. Tente novamente.');
+      setErrorToast(err?.message || 'Não foi possível registrar a água. Tente novamente.');
     }
   };
 
@@ -93,7 +95,7 @@ export const WaterIntakePanel: React.FC<WaterIntakePanelProps> = ({
       await saveWaterIntake(updatedRecord);
       setHasCelebrated(false);
     } catch (err: any) {
-      window.alert(err?.message || 'Não foi possível zerar o registro. Tente novamente.');
+      setErrorToast(err?.message || 'Não foi possível zerar o registro. Tente novamente.');
     }
   };
 
@@ -307,6 +309,7 @@ export const WaterIntakePanel: React.FC<WaterIntakePanelProps> = ({
           </p>
         </div>
       </div>
+      {errorToast && <Toast message={errorToast} onClose={() => setErrorToast(null)} />}
     </div>
   );
 };

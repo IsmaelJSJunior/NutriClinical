@@ -39,6 +39,8 @@ import { SmartKitchenView } from './SmartKitchenView';
 import { WaterIntakePanel } from './WaterIntakePanel';
 import { exportClinicalReportPDF } from '../services/pdfExport';
 import { dataStore } from '../services/storage';
+import { ConfirmModal } from './ConfirmModal';
+import { Toast } from './Toast';
 import { CustomSelect, SelectOption } from './CustomSelect';
 import { CustomDatePicker } from './CustomDatePicker';
 import { professionalName, professionalSignature } from '../services/auth';
@@ -78,6 +80,8 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
   const [comparePhoto1Id, setComparePhoto1Id] = useState<string>('');
   const [comparePhoto2Id, setComparePhoto2Id] = useState<string>('');
   const [photoToast, setPhotoToast] = useState<string | null>(null);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [photoToDelete, setPhotoToDelete] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   // Filter patient's reports sorted chronologically
@@ -196,7 +200,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
       setTimeout(() => setPhotoToast(null), 4000);
     } catch (err) {
       console.error('Erro ao processar foto:', err);
-      alert((err as any)?.message || 'Não foi possível carregar a imagem. Tente novamente.');
+      setErrorToast((err as any)?.message || 'Não foi possível carregar a imagem. Tente novamente.');
     } finally {
       setIsUploadingPhoto(false);
       if (photoInputRef.current) photoInputRef.current.value = '';
@@ -204,8 +208,6 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
   };
 
   const handleDeletePhoto = async (photoId: string) => {
-    if (!window.confirm('Deseja realmente remover esta foto da sua evolução?')) return;
-
     const targetReport = patientHistory.find((r) =>
       (r.formData.fotos || []).some((p) => p.id === photoId)
     ) || latestReport;
@@ -224,7 +226,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
     try {
       await dataStore.saveReport(updatedReport);
     } catch (err: any) {
-      window.alert(err?.message || 'Não foi possível remover a foto. Tente novamente.');
+      setErrorToast(err?.message || 'Não foi possível remover a foto. Tente novamente.');
       return;
     }
     setPhotoToast('Foto removida da sua evolução.');
@@ -918,7 +920,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => handleDeletePhoto(photo.id)}
+                          onClick={() => setPhotoToDelete(photo.id)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0"
                           title="Excluir foto"
                         >
@@ -970,7 +972,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        handleDeletePhoto(selectedPhotoPreview.id);
+                        setPhotoToDelete(selectedPhotoPreview.id);
                         setSelectedPhotoPreview(null);
                       }}
                       className="text-rose-600 hover:text-rose-700 font-bold flex items-center gap-1 cursor-pointer"
@@ -1013,6 +1015,18 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           </div>
         )}
       </div>
+      <ConfirmModal
+        isOpen={!!photoToDelete}
+        title="Remover foto"
+        message="Esta foto será removida da sua evolução."
+        confirmText="Remover"
+        onConfirm={async () => {
+          if (photoToDelete) await handleDeletePhoto(photoToDelete);
+          setPhotoToDelete(null);
+        }}
+        onClose={() => setPhotoToDelete(null)}
+      />
+      {errorToast && <Toast message={errorToast} onClose={() => setErrorToast(null)} />}
     </div>
   );
 };

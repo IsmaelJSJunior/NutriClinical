@@ -362,6 +362,21 @@ p {
   scrollbar-color: var(--color-slate-300) transparent;
 }
 
+/* Tira as setinhas nativas dos campos de número e a cor do preenchimento automático */
+input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+input:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-slate-900);
+  box-shadow: 0 0 0 1000px white inset;
+}
+
 /* Transição entre telas */
 .animate-view-transition {
   animation: view-in 0.42s var(--ease-out-soft) both;

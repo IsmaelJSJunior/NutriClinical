@@ -10,6 +10,8 @@ import {
 import { useAuth } from '../hooks/useData';
 import { Modal, FormError } from './ui/Modal';
 import { PasswordField } from './ui/PasswordField';
+import { CustomSelect } from './CustomSelect';
+import { genderFromName, stripTitle, withTitle, Gender } from '../lib/professionalTitle';
 
 const ICON_WRAP = 'flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-50 text-brand-700';
 
@@ -77,14 +79,42 @@ export const ProfessionalFields: React.FC<{
   onChange: (v: ProfessionalInfo) => void;
   idPrefix: string;
 }> = ({ value, onChange, idPrefix }) => {
-  const set = (k: keyof ProfessionalInfo) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const set = (k: keyof ProfessionalInfo) => (e: React.ChangeEvent<HTMLInputElement>) =>
     onChange({ ...value, [k]: e.target.value });
+  const gender = genderFromName(value.displayName);
+  const setGender = (g: Gender) =>
+    onChange({ ...value, displayName: withTitle(g, stripTitle(value.displayName).trim() ? value.displayName : value.fullName) });
+  // Enquanto o nome exibido não for editado à mão, ele acompanha o nome completo
+  const setFullName = (fullName: string) => {
+    const shown = stripTitle(value.displayName).trim();
+    const following = !shown || shown === stripTitle(value.fullName).trim();
+    onChange({ ...value, fullName, displayName: following ? withTitle(gender, fullName) : value.displayName });
+  };
   const isCustomProfession = value.profession && !(PROFESSIONS as readonly string[]).includes(value.profession);
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
         <label className="label" htmlFor={`${idPrefix}-full`}>Nome completo</label>
-        <input id={`${idPrefix}-full`} className="field" value={value.fullName} onChange={set('fullName')} placeholder="Maria Eduarda Souza" />
+        <input id={`${idPrefix}-full`} className="field" value={value.fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Maria Eduarda Souza" />
+      </div>
+      <div className="sm:col-span-2">
+        <span className="label" id={`${idPrefix}-gender`}>Tratamento</span>
+        <div role="radiogroup" aria-labelledby={`${idPrefix}-gender`} className="grid grid-cols-2 gap-1 rounded-xl bg-slate-900/[0.05] p-1">
+          {([['M', 'Homem', 'Dr.'], ['F', 'Mulher', 'Dra.']] as const).map(([g, label, title]) => (
+            <button
+              key={g}
+              type="button"
+              role="radio"
+              aria-checked={gender === g}
+              onClick={() => setGender(g)}
+              className={`rounded-lg py-2 text-sm font-medium transition ${
+                gender === g ? 'bg-white text-ink shadow-sm ring-1 ring-slate-900/5' : 'text-slate-500 hover:text-ink'
+              }`}
+            >
+              {label} <span className={gender === g ? 'text-brand-700' : 'text-slate-400'}>({title})</span>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor={`${idPrefix}-display`}>Nome exibido aos pacientes</label>
@@ -93,12 +123,14 @@ export const ProfessionalFields: React.FC<{
       </div>
       <div>
         <label className="label" htmlFor={`${idPrefix}-prof`}>Profissão</label>
-        <select id={`${idPrefix}-prof`} className="field" value={isCustomProfession ? 'Outro profissional de saúde' : value.profession} onChange={set('profession')}>
-          <option value="">Selecione…</option>
-          {PROFESSIONS.map((p) => (
-            <option key={p} value={p}>{p}</option>
-          ))}
-        </select>
+        <CustomSelect
+          id={`${idPrefix}-prof`}
+          value={isCustomProfession ? 'Outro profissional de saúde' : value.profession}
+          onChange={(profession) => onChange({ ...value, profession })}
+          options={[...PROFESSIONS]}
+          placeholder="Selecione"
+          buttonClassName="field"
+        />
       </div>
       <div>
         <label className="label" htmlFor={`${idPrefix}-council`}>Registro profissional</label>

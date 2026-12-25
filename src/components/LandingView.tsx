@@ -200,9 +200,9 @@ const LandingHeader: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOpenPat
 // ---------------------------------------------------------------------
 const HeroPreview: React.FC = () => (
   <motion.div
-    initial={{ opacity: 0, y: 28 }}
-    animate={{ opacity: 1, y: 0 }}
-    transition={{ duration: 0.9, delay: 0.55, ease: EASE }}
+    initial={{ opacity: 0, y: 40, scale: 0.98 }}
+    animate={{ opacity: 1, y: 0, scale: 1 }}
+    transition={{ duration: 1.1, delay: 0.68, ease: EASE }}
     className="mx-auto mt-7 max-w-4xl sm:mt-8"
   >
     <MiniDemo />
@@ -407,7 +407,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8, delay: 0.2, ease: EASE }}
+              transition={{ duration: 0.8, delay: 0.1, ease: EASE }}
               className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-brand-200/80 bg-gradient-to-b from-white to-brand-50 py-1 pl-1 pr-3.5 text-[12.5px] font-medium text-brand-800 shadow-sm sm:text-[13.5px]"
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-800 text-white">
@@ -422,7 +422,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
                   className="block"
                   initial={{ y: '105%' }}
                   animate={{ y: 0 }}
-                  transition={{ duration: 1, delay: 0.3, ease: EASE }}
+                  transition={{ duration: 1, delay: 0.18, ease: EASE }}
                 >
                   O consultório inteiro,
                 </motion.span>
@@ -432,7 +432,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
                   className="block text-brand-700"
                   initial={{ y: '105%' }}
                   animate={{ y: 0 }}
-                  transition={{ duration: 1, delay: 0.42, ease: EASE }}
+                  transition={{ duration: 1, delay: 0.28, ease: EASE }}
                 >
                   num só lugar.
                 </motion.span>
@@ -442,7 +442,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
             <motion.p
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.9, delay: 0.6, ease: EASE }}
+              transition={{ duration: 0.9, delay: 0.42, ease: EASE }}
               className="mx-auto mt-3 max-w-[38rem] text-[16px] leading-relaxed sm:text-[17px] text-slate-600"
             >
               Prontuário, avaliação física, cálculos clínicos, plano alimentar com apoio de IA, agenda e um portal para o
@@ -452,7 +452,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.9, delay: 0.75, ease: EASE }}
+              transition={{ duration: 0.9, delay: 0.54, ease: EASE }}
               className="mt-5 flex flex-col items-stretch justify-center gap-2.5 sm:flex-row sm:items-center"
             >
               <button
@@ -478,7 +478,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              transition={{ duration: 1, delay: 1 }}
+              transition={{ duration: 1, delay: 0.72 }}
               className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[13px] text-slate-500"
             >
               {['Dados separados por profissional', 'Fórmulas visíveis', 'Funciona no celular'].map((t) => (

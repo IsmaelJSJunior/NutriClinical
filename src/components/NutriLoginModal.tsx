@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Loader2, MailCheck } from 'lucide-react';
-import { signInNutri, requestPasswordReset } from '../services/auth';
+import { signInNutri, requestPasswordReset, BeforeEnter } from '../services/auth';
 import { Modal, FormError } from './ui/Modal';
 import { Brand } from './ui/Brand';
 import { PasswordField } from './ui/PasswordField';
@@ -8,14 +8,14 @@ import { PasswordField } from './ui/PasswordField';
 interface NutriLoginModalProps {
   isOpen?: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  beforeEnter?: BeforeEnter;
 }
 
 /**
  * Entrada do PROFISSIONAL (e também do administrador da plataforma).
  * Não existe cadastro aqui: as contas são criadas pelo administrador.
  */
-export const NutriLoginModal: React.FC<NutriLoginModalProps> = ({ isOpen = true, onClose, onSuccess }) => {
+export const NutriLoginModal: React.FC<NutriLoginModalProps> = ({ isOpen = true, onClose, beforeEnter }) => {
   const [mode, setMode] = useState<'login' | 'forgot' | 'sent'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,8 +32,7 @@ export const NutriLoginModal: React.FC<NutriLoginModalProps> = ({ isOpen = true,
     setSubmitting(true);
     setError(null);
     try {
-      await signInNutri(email, password);
-      onSuccess();
+      await signInNutri(email, password, beforeEnter);
       onClose();
     } catch (err: any) {
       setError(err?.message || 'Não foi possível entrar.');

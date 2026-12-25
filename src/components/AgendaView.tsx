@@ -57,6 +57,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!time || !date) return;
+    if (selectedCategory === CUSTOM_CATEGORY && !customCategoryText.trim()) {
+      setFeedbackMsg('Escreva o nome da categoria personalizada.');
+      return;
+    }
 
     try {
       await dataStore.saveAppointment({
@@ -243,7 +247,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-2.5 mt-2">
+                <form onSubmit={handleSubmit} noValidate className="space-y-2.5 mt-2">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                       Título ou Paciente (Opcional)
@@ -311,7 +315,6 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
                         </label>
                         <input
                           type="text"
-                          required
                           value={customCategoryText}
                           onChange={(e) => setCustomCategoryText(e.target.value)}
                           placeholder="Ex: Treinamento, Aula, Plantão..."

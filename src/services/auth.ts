@@ -129,6 +129,11 @@ async function loadProfile(session: Session | null): Promise<AuthState> {
 let lastUserId: string | null | undefined;
 /** true enquanto a pessoa veio do link "Esqueci minha senha" e ainda não trocou a senha. */
 let recovering = false;
+/** true durante o login pela tela: quem atualiza o estado é a própria função de login. */
+let signingIn = false;
+
+/** Chamado com o login já aprovado, antes de trocar de tela (para a animação de entrada). */
+export type BeforeEnter = (profile: AuthState) => Promise<void>;
 
 if (isSupabaseConfigured) {
   supabase.auth.onAuthStateChange((event, session) => {
@@ -141,6 +146,7 @@ if (isSupabaseConfigured) {
       }, 0);
       return;
     }
+    if (signingIn) return;
     const uid = session?.user.id ?? null;
     // Renovação de token não muda quem está logado: não recarrega o perfil.
     if (uid === lastUserId && !state.loading) return;
@@ -170,21 +176,27 @@ function ensureConfigured() {
 }
 
 /** Login do profissional ou do administrador (e-mail + senha). */
-export async function signInNutri(email: string, password: string): Promise<void> {
+export async function signInNutri(email: string, password: string, beforeEnter?: BeforeEnter): Promise<void> {
   ensureConfigured();
-  const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-  if (error) throw new Error(friendlyAuthError(error.message));
-  const profile = await loadProfile(data.session);
-  if (profile.role !== 'nutri' && profile.role !== 'admin') {
-    await supabase.auth.signOut();
-    throw new Error(
-      profile.role === 'patient'
-        ? 'Esta conta é de paciente. Use o botão "Sou paciente".'
-        : 'Esta conta ainda não foi liberada pelo administrador da plataforma.'
-    );
+  signingIn = true;
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) throw new Error(friendlyAuthError(error.message));
+    const profile = await loadProfile(data.session);
+    if (profile.role !== 'nutri' && profile.role !== 'admin') {
+      await supabase.auth.signOut();
+      throw new Error(
+        profile.role === 'patient'
+          ? 'Esta conta é de paciente. Use o botão "Sou paciente".'
+          : 'Esta conta ainda não foi liberada pelo administrador da plataforma.'
+      );
+    }
+    if (beforeEnter) await beforeEnter(profile);
+    lastUserId = profile.userId;
+    setState(profile);
+  } finally {
+    signingIn = false;
   }
-  lastUserId = profile.userId;
-  setState(profile);
 }
 
 /** Envia o e-mail com o link para criar uma nova senha (profissionais e administrador). */
@@ -230,24 +242,30 @@ export async function updateMyProfessionalProfile(info: ProfessionalInfo): Promi
 }
 
 /** Login do paciente (código + senha). */
-export async function signInPatient(code: string, password: string): Promise<AuthState> {
+export async function signInPatient(code: string, password: string, beforeEnter?: BeforeEnter): Promise<AuthState> {
   ensureConfigured();
-  if (!isValidPatientCode(code)) {
-    throw new Error('Código inválido. Use o código de acesso informado pelo seu profissional.');
+  signingIn = true;
+  try {
+    if (!isValidPatientCode(code)) {
+      throw new Error('Código inválido. Use o código de acesso informado pelo seu profissional.');
+    }
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: patientEmailFromCode(code),
+      password,
+    });
+    if (error) throw new Error(friendlyAuthError(error.message));
+    const profile = await loadProfile(data.session);
+    if (profile.role !== 'patient' || !profile.patientCode) {
+      await supabase.auth.signOut();
+      throw new Error('Esta conta não é de paciente.');
+    }
+    if (beforeEnter) await beforeEnter(profile);
+    lastUserId = profile.userId;
+    setState(profile);
+    return profile;
+  } finally {
+    signingIn = false;
   }
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: patientEmailFromCode(code),
-    password,
-  });
-  if (error) throw new Error(friendlyAuthError(error.message));
-  const profile = await loadProfile(data.session);
-  if (profile.role !== 'patient' || !profile.patientCode) {
-    await supabase.auth.signOut();
-    throw new Error('Esta conta não é de paciente.');
-  }
-  lastUserId = profile.userId;
-  setState(profile);
-  return profile;
 }
 
 export async function signOut(): Promise<void> {

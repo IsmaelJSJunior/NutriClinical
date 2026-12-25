@@ -61,7 +61,8 @@ const AccountMenu: React.FC<{
   onLogout: () => void;
   onOpenProfile?: () => void;
   onOpenBackup?: () => void;
-}> = ({ role, onLogout, onOpenProfile, onOpenBackup }) => {
+  onOpenAdmin?: () => void;
+}> = ({ role, onLogout, onOpenProfile, onOpenBackup, onOpenAdmin }) => {
   const auth = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -121,13 +122,13 @@ const AccountMenu: React.FC<{
               <div className="truncate text-[12px] text-slate-500">{subtitle}</div>
             </div>
             <div className="p-1.5">
-              {role === 'nutri' && onOpenProfile && (
+              {role === 'admin' && onOpenAdmin && (
+                <MenuItem icon={ShieldCheck} onClick={() => { setOpen(false); onOpenAdmin(); }}>Administração</MenuItem>
+              )}
+              {role !== 'patient' && onOpenProfile && (
                 <MenuItem icon={UserRound} onClick={() => { setOpen(false); onOpenProfile(); }}>Meu perfil</MenuItem>
               )}
-              {role === 'admin' && onOpenProfile && (
-                <MenuItem icon={UserRound} onClick={() => { setOpen(false); onOpenProfile(); }}>Meus dados</MenuItem>
-              )}
-              {role === 'nutri' && onOpenBackup && (
+              {role !== 'patient' && onOpenBackup && (
                 <MenuItem icon={DatabaseBackup} onClick={() => { setOpen(false); onOpenBackup(); }}>Backup dos dados</MenuItem>
               )}
               <MenuItem icon={LogOut} danger onClick={() => { setOpen(false); onLogout(); }}>Sair</MenuItem>
@@ -181,6 +182,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   // Visitantes usam a barra própria da landing page
   if (role === 'guest') return null;
 
+  const isPro = role === 'nutri' || role === 'admin';
+
   const isActive = (item: (typeof NAV_ITEMS)[number]) =>
     item.match ? item.match.includes(currentView) : currentView === item.view;
 
@@ -191,9 +194,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           scrolled ? 'bg-cream/95 shadow-[0_1px_0_rgb(27_42_39/0.06)] backdrop-blur-xl' : 'bg-cream/0'
         }`}
       >
-        <div className={`mx-auto grid h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 ${role === 'nutri' ? 'grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_1fr]' : 'grid-cols-[1fr_auto]'}`}>
+        <div className={`mx-auto grid h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 ${isPro ? 'grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_1fr]' : 'grid-cols-[1fr_auto]'}`}>
           <div className="flex min-w-0 items-center gap-2">
-            {role === 'nutri' && currentView !== 'dashboard' && (
+            {isPro && currentView !== 'dashboard' && (
               <button
                 onClick={onBack || (() => onNavigate('dashboard'))}
                 className="-ml-2 rounded-full p-2 text-slate-600 transition hover:bg-slate-900/5 hover:text-ink lg:hidden"
@@ -207,7 +210,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="flex shrink-0 items-center rounded-lg"
               aria-label="Ir para o início"
             >
-              {role === 'nutri' && currentView !== 'dashboard' ? (
+              {isPro && currentView !== 'dashboard' ? (
                 <>
                   {/* em telas muito estreitas, com a seta de voltar, fica só o símbolo */}
                   <Brand size="sm" markOnly className="min-[360px]:hidden" />
@@ -217,15 +220,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Brand size="sm" />
               )}
             </button>
-            {role === 'admin' && (
-              <span className="ml-1 hidden items-center gap-1.5 rounded-full bg-copper-100 px-2.5 py-1 text-[12px] font-medium text-copper-800 sm:inline-flex">
-                <ShieldCheck className="h-3.5 w-3.5" /> Administrador
-              </span>
-            )}
           </div>
 
           {/* Navegação principal do profissional (computador) */}
-          {role === 'nutri' && (
+          {isPro && (
             <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Navegação principal">
               {NAV_ITEMS.map((item) => {
                 const active = isActive(item);
@@ -260,19 +258,36 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
 
           <div className="flex items-center gap-1.5 justify-self-end">
-            {role !== 'admin' && <CloudSyncIndicator />}
+            {role === 'admin' && (
+              <button
+                onClick={() => onNavigate('admin')}
+                aria-current={currentView === 'admin' ? 'page' : undefined}
+                aria-label="Administração"
+                title="Administração"
+                className={`flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[13.5px] font-medium ring-1 transition ${
+                  currentView === 'admin'
+                    ? 'bg-brand-800 text-white ring-brand-800'
+                    : 'bg-white text-slate-700 ring-slate-900/10 hover:text-ink hover:ring-slate-900/20'
+                }`}
+              >
+                <ShieldCheck className="h-4 w-4" />
+                <span className="hidden xl:inline">Administração</span>
+              </button>
+            )}
+            <CloudSyncIndicator />
             <AccountMenu
               role={role}
               onLogout={onLogout}
               onOpenProfile={onOpenProfile}
               onOpenBackup={() => setShowSettings(true)}
+              onOpenAdmin={() => onNavigate('admin')}
             />
           </div>
         </div>
       </header>
 
       {/* Navegação inferior no celular/tablet (profissional) */}
-      {role === 'nutri' && (
+      {isPro && (
         <nav
           className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-900/5 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden print:hidden"
           aria-label="Navegação principal"

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ReportRecord,
   Appointment,
@@ -8,7 +8,7 @@ import {
   AppView,
 } from './types';
 import { dataStore, getPinnedPatientCodes } from './services/storage';
-import { signOut, professionalName } from './services/auth';
+import { signOut, AuthState } from './services/auth';
 import { useAuth } from './hooks/useData';
 import { exportBackupJSON } from './lib/utils';
 import { BackgroundDecoration } from './components/BackgroundDecoration';
@@ -31,16 +31,21 @@ import { NutriLoginModal } from './components/NutriLoginModal';
 import { PatientLoginModal } from './components/PatientLoginModal';
 import { ImportBackupModal } from './components/ImportBackupModal';
 import { Toast } from './components/Toast';
-import { SplashScreen } from './components/SplashScreen';
+import { WelcomeTransition, WELCOME_COVER_LIMIT_MS, WELCOME_HOLD_MS } from './components/WelcomeTransition';
+import { AdminSetupNotice } from './components/AdminSetupNotice';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { PasswordRecoveryModal, ProfileModal } from './components/AccountModals';
 
 export default function App() {
   // App State
-  const [showSplash, setShowSplash] = useState(true);
+  // Passagem animada depois do login
+  const [welcome, setWelcome] = useState<{ greeting: string; name?: string } | null>(null);
   // Login: quem define o papel (profissional/paciente/administrador) é o banco de dados.
   const auth = useAuth();
+  const coveredRef = useRef<(() => void) | null>(null);
   const role: UserRole = auth.role;
+  // O administrador tem todas as telas do profissional, mais o painel de administração
+  const isPro = role === 'nutri' || role === 'admin';
   const patientCode: string = auth.patientCode || '';
   const [currentView, setCurrentView] = useState<AppView>('dashboard');
 
@@ -104,14 +109,26 @@ export default function App() {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [currentView]);
 
-  // Login handlers
-  const handleNutriLoginSuccess = () => {
-    showToast(`Olá, ${professionalName('profissional')}! Sessão iniciada.`);
+  // Login aprovado: a cortina cobre a tela, a tela troca por trás e a cortina se dissolve
+  const handleBeforeEnter = async (profile: AuthState) => {
+    const h = new Date().getHours();
+    const period = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+    const isPatient = profile.role === 'patient';
+    setWelcome({
+      greeting: isPatient ? `${period}! Que bom ter você aqui` : `${period},`,
+      name: isPatient ? undefined : profile.professional?.displayName || profile.professional?.fullName || undefined,
+    });
+    await new Promise<void>((resolve) => {
+      coveredRef.current = resolve;
+      setTimeout(resolve, WELCOME_COVER_LIMIT_MS);
+    });
   };
 
-  const handlePatientLoginSuccess = (code: string) => {
-    showToast(`Bem-vindo(a) ao seu portal (${code}).`);
-  };
+  useEffect(() => {
+    if (!welcome || role === 'guest') return;
+    const t = setTimeout(() => setWelcome(null), WELCOME_HOLD_MS);
+    return () => clearTimeout(t);
+  }, [welcome, role]);
 
   const handleLogout = async () => {
     setActiveReport(null);
@@ -239,10 +256,7 @@ export default function App() {
 
   return (
     <div className="relative flex min-h-screen w-full flex-col font-sans text-slate-900">
-      {/* Tela de abertura curta (some assim que o login é verificado) */}
-      {showSplash && (
-        <SplashScreen onFinish={() => setShowSplash(false)} durationMs={900} ready={!auth.loading} />
-      )}
+      <WelcomeTransition greeting={welcome?.greeting ?? null} name={welcome?.name} onCovered={() => coveredRef.current?.()} />
 
       {/* Dynamic Ambient Background */}
       <BackgroundDecoration />
@@ -263,12 +277,13 @@ export default function App() {
       />
 
       {/* Main App View Router with Fluid Global Transitions */}
+      {(!welcome || role === 'guest') && (
       <main
         key={`${role}-${currentView}`}
         className={
           role === 'guest'
             ? 'relative z-10 w-full flex-1'
-            : role === 'nutri'
+            : isPro
             ? 'relative z-10 flex-1 pb-24 animate-view-transition lg:pb-10'
             : 'relative z-10 flex-1 pb-10 animate-view-transition'
         }
@@ -282,10 +297,11 @@ export default function App() {
         )}
 
         {/* 1b. PAINEL DO ADMINISTRADOR */}
-        {role === 'admin' && <AdminDashboardView onToast={showToast} />}
+        {role === 'admin' && currentView === 'admin' && <AdminDashboardView onToast={showToast} />}
+        {role === 'admin' && currentView !== 'admin' && <AdminSetupNotice />}
 
         {/* 2. NUTRI DASHBOARD VIEW */}
-        {role === 'nutri' && currentView === 'dashboard' && (
+        {isPro && currentView === 'dashboard' && (
           <NutriDashboard
             reports={reports}
             agenda={agenda}
@@ -312,7 +328,7 @@ export default function App() {
         )}
 
         {/* 3. CLINICAL FORM (ANAMNESE & AI PRESCRIÇÃO) */}
-        {role === 'nutri' && currentView === 'new-form' && (
+        {isPro && currentView === 'new-form' && (
           <ClinicalFormView
             existingReports={reports}
             initialPatientCode={formPatientCode}
@@ -330,7 +346,7 @@ export default function App() {
         )}
 
         {/* 4. CLINICAL REPORT VIEW (DETAILED OFFICIAL PRESCRIPTION) */}
-        {role === 'nutri' && currentView === 'report-view' && activeReport && (
+        {isPro && currentView === 'report-view' && activeReport && (
           <ClinicalReportView
             report={activeReport}
             onBack={handleBack}
@@ -343,7 +359,7 @@ export default function App() {
         )}
 
         {/* 5. PATIENTS EVOLUTION & REPORTS LIST */}
-        {role === 'nutri' && currentView === 'patients' && (
+        {isPro && currentView === 'patients' && (
           <PatientsListView
             reports={reports}
             messages={chatMessages}
@@ -359,17 +375,17 @@ export default function App() {
         )}
 
         {/* 6. AGENDA */}
-        {role === 'nutri' && currentView === 'agenda' && (
+        {isPro && currentView === 'agenda' && (
           <AgendaView agenda={agenda} onBack={handleBack} />
         )}
 
         {/* 7. SMART KITCHEN (GASTRONOMY LAB) */}
-        {role === 'nutri' && currentView === 'kitchen' && (
+        {isPro && currentView === 'kitchen' && (
           <SmartKitchenView onBack={handleBack} />
         )}
 
         {/* 8. CHAT HUB (ALL PATIENT CONVERSATIONS) */}
-        {role === 'nutri' && currentView === 'chat-hub' && (
+        {isPro && currentView === 'chat-hub' && (
           <ChatHubView
             reports={reports}
             messages={chatMessages}
@@ -379,7 +395,7 @@ export default function App() {
         )}
 
         {/* 10. ACTIVE CHAT ROOM (NUTRI SENDER) */}
-        {role === 'nutri' && currentView === 'chat-room' && activeChatPatient && (
+        {isPro && currentView === 'chat-room' && activeChatPatient && (
           <ChatView
             patientCode={activeChatPatient.code}
             patientName={activeChatPatient.name}
@@ -399,7 +415,7 @@ export default function App() {
         )}
 
         {/* 11. CLINICAL NUTRITION CALCULATOR */}
-        {role === 'nutri' && currentView === 'calculator' && (
+        {isPro && currentView === 'calculator' && (
           <NutritionCalculatorView
             onBack={handleBack}
             sessionData={calculatorSession}
@@ -421,18 +437,19 @@ export default function App() {
           />
         )}
       </main>
+      )}
 
       {/* Global Modals */}
       {showNutriLogin && (
         <NutriLoginModal
-          onSuccess={handleNutriLoginSuccess}
+          beforeEnter={handleBeforeEnter}
           onClose={() => setShowNutriLogin(false)}
         />
       )}
 
       {showPatientLogin && (
         <PatientLoginModal
-          onSuccess={handlePatientLoginSuccess}
+          beforeEnter={handleBeforeEnter}
           onClose={() => setShowPatientLogin(false)}
         />
       )}

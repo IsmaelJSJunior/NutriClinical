@@ -130,7 +130,8 @@ export type AppView =
   | 'chat-hub'
   | 'chat-room'
   | 'patient-portal'
-  | 'calculator';
+  | 'calculator'
+  | 'admin';
 
 export interface PatientGroup {
   code: string;

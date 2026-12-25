@@ -106,7 +106,8 @@ async function requireUser(req: Request, res: Response, next: NextFunction) {
 }
 
 function requireNutri(req: Request, res: Response, next: NextFunction) {
-  if ((req as any).user?.role !== "nutri") {
+  // O administrador também atende os próprios pacientes
+  if (!["nutri", "admin"].includes((req as any).user?.role)) {
     return res.status(403).json({ error: "Recurso exclusivo do profissional." });
   }
   next();
@@ -122,7 +123,7 @@ function requireAdmin(req: Request, res: Response, next: NextFunction) {
 /** Conta 1 uso de IA do profissional no dia; responde 429 quando passa do limite. */
 async function consumeProfessionalAi(req: Request, res: Response, next: NextFunction) {
   const user = (req as any).user as AuthedUser;
-  if (user.role !== "nutri") return next();
+  if (user.role === "patient") return next();
   try {
     const key = `pro:${user.id}`;
     const used = await getRecipeUsage(key);
