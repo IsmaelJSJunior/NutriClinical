@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   UtensilsCrossed,
-  Sparkles,
   ArrowLeft,
   Clock,
   Flame,
@@ -19,10 +18,11 @@ import {
   Salad,
   WheatOff,
   CakeSlice,
+  Lightbulb,
 } from 'lucide-react';
 import { RecipeItem } from '../types';
-import { requestRecipesAI } from '../services/ai';
-import { dataStore, getPatientRecipeQuota, incrementPatientRecipeQuota } from '../services/storage';
+import { requestRecipesAI, getRecipeQuota } from '../services/ai';
+import { dataStore } from '../services/storage';
 import { BlockCopyButton } from './BlockCopyButton';
 
 interface SmartKitchenViewProps {
@@ -65,9 +65,8 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [quota, setQuota] = useState(() =>
-    isPatientPortal ? getPatientRecipeQuota(patientCode) : null
-  );
+  // Limite diário do paciente: quem controla é o servidor (não dá para burlar pelo navegador)
+  const [remainingQuota, setRemainingQuota] = useState<number>(4);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -75,12 +74,16 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
   };
 
   useEffect(() => {
-    if (isPatientPortal) {
-      setQuota(getPatientRecipeQuota(patientCode));
-    }
+    if (!isPatientPortal) return;
+    getRecipeQuota()
+      .then((q) => {
+        if (typeof q.remaining === 'number') setRemainingQuota(q.remaining);
+      })
+      .catch(() => {
+        /* mantém o valor atual */
+      });
   }, [isPatientPortal, patientCode]);
 
-  const remainingQuota = quota ? Math.max(0, 4 - quota.recipesGeneratedToday) : 4;
   const isQuotaExhausted = isPatientPortal && remainingQuota <= 0;
   const [recipes, setRecipes] = useState<RecipeItem[]>([
     {
@@ -123,12 +126,16 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
   };
 
   const handleToggleSave = async (recipe: RecipeItem) => {
-    if (isSaved(recipe.nome)) {
-      await dataStore.deleteRecipe(recipe.nome);
-      showToast('Receita removida dos favoritos.');
-    } else {
-      await dataStore.saveRecipe(recipe);
-      showToast('❤️ Receita salva com sucesso nos seus favoritos!');
+    try {
+      if (isSaved(recipe.nome)) {
+        await dataStore.deleteRecipe(recipe.nome);
+        showToast('Receita removida dos favoritos.');
+      } else {
+        await dataStore.saveRecipe(recipe);
+        showToast('❤️ Receita salva com sucesso nos seus favoritos!');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Não foi possível atualizar seus favoritos.');
     }
   };
 
@@ -146,23 +153,25 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
     setLoading(true);
     setFeedbackNotice(null);
     try {
-      const generated = await requestRecipesAI(
+      const result = await requestRecipesAI(
         promptToUse,
         patientGoal || 'Alimentação Saudável e Funcional',
         patientRestrictions || 'Nenhuma',
         countToRequest
       );
-      if (generated && generated.length > 0) {
-        setRecipes(generated);
-        showToast(`✨ ${generated.length} receitas funcionais criadas pela IA!`);
-        if (isPatientPortal) {
-          const updated = incrementPatientRecipeQuota(patientCode, generated.length);
-          setQuota(updated);
+      if (typeof result.remaining === 'number') setRemainingQuota(result.remaining);
+      if (result.recipes.length > 0) {
+        setRecipes(result.recipes);
+        if (result.fallback) {
+          setFeedbackNotice('A IA está indisponível agora. Mostramos sugestões genéricas, que não consideram suas restrições alimentares.');
+        } else {
+          showToast(`✨ ${result.recipes.length} receitas funcionais criadas pela IA!`);
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Erro ao gerar receitas:', err);
-      setFeedbackNotice('Não foi possível conectar à IA no momento, mas preparamos receitas funcionais para você.');
+      if (typeof err?.data?.remaining === 'number') setRemainingQuota(err.data.remaining);
+      setFeedbackNotice(err?.message || 'Não foi possível conectar à IA no momento. Tente novamente em instantes.');
     } finally {
       setLoading(false);
     }
@@ -178,37 +187,39 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
     setFeedbackNotice(null);
     try {
       const promptToUse = query.trim() || 'Receita adicional criativa e equilibrada';
-      const extra = await requestRecipesAI(
+      const result = await requestRecipesAI(
         promptToUse,
         patientGoal || 'Alimentação Saudável',
         patientRestrictions || 'Nenhuma',
         1
       );
-      if (extra && extra.length > 0) {
-        setRecipes((prev) => [...prev, ...extra]);
-        if (isPatientPortal) {
-          const updated = incrementPatientRecipeQuota(patientCode, extra.length);
-          setQuota(updated);
+      if (typeof result.remaining === 'number') setRemainingQuota(result.remaining);
+      if (result.recipes.length > 0) {
+        setRecipes((prev) => [...prev, ...result.recipes]);
+        if (result.fallback) {
+          setFeedbackNotice('A IA está indisponível agora. A receita extra é uma sugestão genérica.');
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Erro ao gerar receita extra:', err);
+      if (typeof err?.data?.remaining === 'number') setRemainingQuota(err.data.remaining);
+      setFeedbackNotice(err?.message || 'Não foi possível gerar a receita extra agora.');
     } finally {
       setLoadingMore(false);
     }
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-1.5 sm:pt-2 pb-10 space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-10 space-y-5">
       {/* Top Subheader - Standardized Design System with Integrated Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 border border-amber-100/90 shadow-2xs gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 gap-3">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-amber-100/90 text-amber-700 flex items-center justify-center shadow-2xs border border-amber-200/60 shrink-0">
+          <div className="hidden">
             <ChefHat className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-black text-slate-900 tracking-tight truncate">Cozinha Inteligente</h1>
-            <p className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">
+            <h1 className="font-display text-[30px] leading-tight text-ink sm:text-[38px]">Receitas</h1>
+            <p className="mt-1 text-[14px] text-slate-500 truncate">
               Pratos saudáveis adaptados ao objetivo clínico e restrições
             </p>
           </div>
@@ -241,7 +252,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
             <Bookmark className={`w-3.5 h-3.5 ${activeTab === 'saved' ? 'text-rose-600 fill-rose-600' : 'text-slate-500'}`} />
             <span>Receitas Salvas</span>
             {savedRecipes.length > 0 && (
-              <span className="ml-0.5 text-[10px] font-black px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-700">
+              <span className="ml-0.5 text-[11px] font-semibold px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-700">
                 {savedRecipes.length}
               </span>
             )}
@@ -253,7 +264,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
       {isPatientPortal && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-sky-50/90 border border-sky-200/90 rounded-2xl px-3.5 py-2 text-xs font-semibold text-sky-900 shadow-2xs">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-sky-600 shrink-0" />
+            <Lightbulb className="w-4 h-4 text-sky-600 shrink-0" />
             <span>
               {isQuotaExhausted
                 ? 'Limite diário de 4 receitas atingido para hoje. Volte amanhã ou explore suas receitas salvas!'
@@ -261,7 +272,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
             </span>
           </div>
           <span
-            className={`self-start sm:self-auto px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+            className={`self-start sm:self-auto px-2.5 py-0.5 rounded-full text-[12px] font-semibold border ${
               isQuotaExhausted
                 ? 'bg-rose-100 text-rose-700 border-rose-200'
                 : 'bg-white text-sky-700 border-sky-200 shadow-2xs'
@@ -275,7 +286,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
       {/* Feedback Notice */}
       {feedbackNotice && (
         <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-800 font-semibold flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+          <Lightbulb className="w-4 h-4 text-amber-600 shrink-0" />
           <span>{feedbackNotice}</span>
         </div>
       )}
@@ -311,7 +322,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
               <button
                 type="submit"
                 disabled={loading || !query.trim() || isQuotaExhausted}
-                className="px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-extrabold text-xs sm:text-sm shadow-sm disabled:opacity-50 flex items-center justify-center gap-2 transition active:scale-95 shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                className="px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs sm:text-sm shadow-sm disabled:opacity-50 flex items-center justify-center gap-2 transition active:scale-95 shrink-0 cursor-pointer disabled:cursor-not-allowed"
                 title={isQuotaExhausted ? 'Limite diário de 4 receitas atingido' : 'Gerar receitas com IA'}
               >
                 {loading ? (
@@ -321,7 +332,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-4 h-4" />
+                    <Lightbulb className="w-4 h-4" />
                     Gerar
                   </>
                 )}
@@ -330,7 +341,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
 
             {/* Category Filter Pills - Responsive 2-line wrap with SVG icons */}
             <div className="space-y-1.5">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              <span className="text-[12px] font-bold text-slate-400 uppercase tracking-wider block">
                 Categorias Funcionais:
               </span>
               <div className="flex flex-wrap gap-1.5 sm:gap-2">
@@ -362,7 +373,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
 
             {/* Quick Suggestion Chips */}
             <div>
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
+              <span className="text-[12px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
                 Sugestões Rápidas:
               </span>
               <div className="flex flex-wrap gap-2">
@@ -391,7 +402,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
             )}
 
             {patientRestrictions && patientRestrictions !== 'Nenhuma' && (
-              <div className="text-[11px] font-semibold text-amber-800 bg-amber-50/90 border border-amber-200/80 px-3 py-1.5 rounded-xl flex items-center gap-2 w-fit">
+              <div className="text-[12px] font-semibold text-amber-800 bg-amber-50/90 border border-amber-200/80 px-3 py-1.5 rounded-xl flex items-center gap-2 w-fit">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
                 <span>Restrições consideradas pela IA: <strong>{patientRestrictions}</strong></span>
               </div>
@@ -410,11 +421,11 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
                   <div className="space-y-4">
                     <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center font-black shadow-xs shrink-0">
+                        <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center font-semibold shadow-xs shrink-0">
                           <UtensilsCrossed className="w-6 h-6" />
                         </div>
                         <div>
-                          <h3 className="font-black text-slate-900 text-base leading-tight">
+                          <h3 className="font-semibold text-slate-900 text-base leading-tight">
                             {recipe.nome}
                           </h3>
                           <span className="text-xs font-bold text-amber-700 flex items-center gap-1 mt-0.5">
@@ -488,7 +499,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
             <button
               onClick={handleGenerateExtra}
               disabled={loadingMore}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white border border-slate-200 hover:border-amber-300 text-slate-700 font-extrabold text-xs shadow-sm hover:shadow transition active:scale-95 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white border border-slate-200 hover:border-amber-300 text-slate-700 font-semibold text-xs shadow-sm hover:shadow transition active:scale-95 disabled:opacity-50 cursor-pointer"
             >
               {loadingMore ? (
                 <>
@@ -514,7 +525,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
               <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-600 shadow-2xs">
                 <Bookmark className="w-7 h-7" />
               </div>
-              <h3 className="text-base font-extrabold text-slate-800">Nenhuma receita salva ainda</h3>
+              <h3 className="text-base font-semibold text-slate-800">Nenhuma receita salva ainda</h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
                 Ao navegar pelas receitas geradas pela IA, clique no ícone de marcador para salvá-las aqui. Elas ficam salvas de forma permanente para você consultá-las e compartilhá-las a qualquer momento!
               </p>
@@ -536,11 +547,11 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
                   <div className="space-y-4">
                     <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center font-black shadow-xs shrink-0">
+                        <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center font-semibold shadow-xs shrink-0">
                           <UtensilsCrossed className="w-6 h-6" />
                         </div>
                         <div>
-                          <h3 className="font-black text-slate-900 text-base leading-tight">
+                          <h3 className="font-semibold text-slate-900 text-base leading-tight">
                             {recipe.nome}
                           </h3>
                           <span className="text-xs font-bold text-amber-700 flex items-center gap-1 mt-0.5">

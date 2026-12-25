@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 
 export interface ToastMessage {
   id: string;
@@ -77,7 +78,7 @@ const ToastCardItem: React.FC<{ toast: ToastMessage; onDismiss: (id: string) => 
 
       <div className="flex-1 min-w-0">
         <h4 className="font-bold text-xs sm:text-sm text-slate-900 leading-tight truncate">{toast.title}</h4>
-        {toast.message && <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-snug">{toast.message}</p>}
+        {toast.message && <p className="text-[12px] sm:text-xs text-slate-600 mt-0.5 leading-snug">{toast.message}</p>}
       </div>
 
       <button
@@ -104,59 +105,44 @@ export const ToastContainer: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
   );
 };
 
+/** Aviso rápido que aparece na parte de baixo da tela e some sozinho. */
 export const Toast: React.FC<{ message: string; onClose: () => void }> = ({ message, onClose }) => {
-  const [isVisible, setIsVisible] = useState(false);
-  const [isExiting, setIsExiting] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const isWarning = /erro|não foi possível|atenção|falha|limite|expirou|inválid/i.test(message);
 
   useEffect(() => {
-    // Entrada fluida com leve deslizamento
-    const enterFrame = requestAnimationFrame(() => {
-      setIsVisible(true);
-    });
-
-    // Saída com transição reversiva antes do desmonte
-    const timer = setTimeout(() => {
-      handleDismiss();
-    }, 3500);
-
-    return () => {
-      cancelAnimationFrame(enterFrame);
-      clearTimeout(timer);
-    };
-  }, [message]);
-
-  const handleDismiss = () => {
-    if (isExiting) return;
-    setIsExiting(true);
-    setTimeout(() => {
-      onClose();
-    }, 250);
-  };
+    setVisible(true);
+    const timer = setTimeout(() => setVisible(false), isWarning ? 6000 : 3600);
+    return () => clearTimeout(timer);
+  }, [message, isWarning]);
 
   return (
-    <div
-      className={`fixed bottom-5 right-5 z-[9999] flex items-center gap-3 p-3 sm:p-3.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-slate-100 border border-slate-200/90 dark:border-slate-800 shadow-2xl backdrop-blur-md max-w-sm w-auto transition-all ${
-        isExiting
-          ? 'opacity-0 -translate-y-2 scale-95 duration-250 ease-in pointer-events-none'
-          : isVisible
-          ? 'opacity-100 translate-y-0 scale-100 duration-300 ease-out'
-          : 'opacity-0 -translate-y-3 scale-95'
-      }`}
-    >
-      <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-2xs">
-        <CheckCircle2 className="w-4 h-4" />
-      </div>
-      <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 flex-1 leading-snug">
-        {message}
-      </p>
-      <button
-        type="button"
-        onClick={handleDismiss}
-        className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-        title="Fechar notificação"
-      >
-        <X className="w-4 h-4" />
-      </button>
-    </div>
+    <AnimatePresence onExitComplete={onClose}>
+      {visible && (
+        <motion.div
+          key={message}
+          role="status"
+          aria-live="polite"
+          initial={{ opacity: 0, y: 16, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 10, scale: 0.98 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+          className="fixed bottom-20 left-1/2 z-[9999] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-white shadow-2xl lg:bottom-6"
+        >
+          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${isWarning ? 'bg-copper-500/20 text-copper-200' : 'bg-brand-400/20 text-brand-200'}`}>
+            {isWarning ? <AlertCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+          </span>
+          <p className="flex-1 text-[13.5px] leading-snug text-white/90">{message}</p>
+          <button
+            type="button"
+            onClick={() => setVisible(false)}
+            className="rounded-full p-1 text-white/50 transition hover:bg-white/10 hover:text-white"
+            aria-label="Fechar aviso"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

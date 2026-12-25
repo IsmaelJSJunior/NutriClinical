@@ -2,12 +2,283 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* =====================================================================
+   SISTEMA DE DESIGN DO NUTRICLINICAL
+   Paleta tirada do próprio logo: verde-pátina (verdigris), cobre,
+   morango e lima, sobre um fundo creme quente.
+   As cores padrão do Tailwind (emerald, teal, sky, amber, rose...) foram
+   redefinidas aqui para que TODAS as telas usem a mesma paleta.
+   ===================================================================== */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Texto "xs" um pouco maior que o padrão (12px -> 12.5px) para leitura mais confortável */
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.5;
+
+  /* Marca — verde-pátina */
+  --color-brand-50: #f1f7f5;
+  --color-brand-100: #dcebe6;
+  --color-brand-200: #bad7cd;
+  --color-brand-300: #8fbcae;
+  --color-brand-400: #5f9c8b;
+  --color-brand-500: #3f8070;
+  --color-brand-600: #2f6a5d;
+  --color-brand-700: #28564c;
+  --color-brand-800: #23463f;
+  --color-brand-900: #1f3a35;
+  --color-brand-950: #0f211d;
+
+  --color-emerald-50: #f1f7f5;
+  --color-emerald-100: #dcebe6;
+  --color-emerald-200: #bad7cd;
+  --color-emerald-300: #8fbcae;
+  --color-emerald-400: #5f9c8b;
+  --color-emerald-500: #3f8070;
+  --color-emerald-600: #2f6a5d;
+  --color-emerald-700: #28564c;
+  --color-emerald-800: #23463f;
+  --color-emerald-900: #1f3a35;
+  --color-emerald-950: #0f211d;
+
+  --color-teal-50: #f1f7f5;
+  --color-teal-100: #dcebe6;
+  --color-teal-200: #bad7cd;
+  --color-teal-300: #8fbcae;
+  --color-teal-400: #5f9c8b;
+  --color-teal-500: #3f8070;
+  --color-teal-600: #2f6a5d;
+  --color-teal-700: #28564c;
+  --color-teal-800: #23463f;
+  --color-teal-900: #1f3a35;
+  --color-teal-950: #0f211d;
+
+  --color-green-50: #f1f7f5;
+  --color-green-100: #dcebe6;
+  --color-green-200: #bad7cd;
+  --color-green-300: #8fbcae;
+  --color-green-400: #5f9c8b;
+  --color-green-500: #3f8070;
+  --color-green-600: #2f6a5d;
+  --color-green-700: #28564c;
+  --color-green-800: #23463f;
+  --color-green-900: #1f3a35;
+
+  /* Cobre — destaque quente */
+  --color-copper-50: #fbf6f0;
+  --color-copper-100: #f5e8d8;
+  --color-copper-200: #ebcfae;
+  --color-copper-300: #dfb07f;
+  --color-copper-400: #d08f55;
+  --color-copper-500: #c2763b;
+  --color-copper-600: #a85f30;
+  --color-copper-700: #8a4b2a;
+  --color-copper-800: #713e27;
+  --color-copper-900: #5d3423;
+
+  --color-amber-50: #fbf6f0;
+  --color-amber-100: #f5e8d8;
+  --color-amber-200: #ebcfae;
+  --color-amber-300: #dfb07f;
+  --color-amber-400: #d08f55;
+  --color-amber-500: #c2763b;
+  --color-amber-600: #a85f30;
+  --color-amber-700: #8a4b2a;
+  --color-amber-800: #713e27;
+  --color-amber-900: #5d3423;
+
+  --color-orange-50: #fbf6f0;
+  --color-orange-100: #f5e8d8;
+  --color-orange-200: #ebcfae;
+  --color-orange-300: #dfb07f;
+  --color-orange-400: #d08f55;
+  --color-orange-500: #c2763b;
+  --color-orange-600: #a85f30;
+  --color-orange-700: #8a4b2a;
+  --color-orange-800: #713e27;
+  --color-orange-900: #5d3423;
+
+  --color-yellow-50: #fbf6f0;
+  --color-yellow-100: #f5e8d8;
+  --color-yellow-200: #ebcfae;
+  --color-yellow-300: #dfb07f;
+  --color-yellow-400: #d08f55;
+  --color-yellow-500: #c2763b;
+  --color-yellow-600: #a85f30;
+  --color-yellow-700: #8a4b2a;
+  --color-yellow-800: #713e27;
+
+  /* Morango — alertas e erros */
+  --color-rose-50: #fbf3f2;
+  --color-rose-100: #f6e2e0;
+  --color-rose-200: #edc6c2;
+  --color-rose-300: #e09e98;
+  --color-rose-400: #cf736b;
+  --color-rose-500: #bb534a;
+  --color-rose-600: #a2413a;
+  --color-rose-700: #873531;
+  --color-rose-800: #702f2c;
+  --color-rose-900: #5e2a28;
+
+  --color-red-50: #fbf3f2;
+  --color-red-100: #f6e2e0;
+  --color-red-200: #edc6c2;
+  --color-red-300: #e09e98;
+  --color-red-400: #cf736b;
+  --color-red-500: #bb534a;
+  --color-red-600: #a2413a;
+  --color-red-700: #873531;
+  --color-red-800: #702f2c;
+
+  --color-pink-50: #fbf3f2;
+  --color-pink-100: #f6e2e0;
+  --color-pink-200: #edc6c2;
+  --color-pink-500: #bb534a;
+  --color-pink-600: #a2413a;
+  --color-pink-700: #873531;
+
+  /* Azul-ardósia — informação (água, agenda) */
+  --color-sky-50: #f2f6f9;
+  --color-sky-100: #e1eaf1;
+  --color-sky-200: #c4d5e3;
+  --color-sky-300: #9bb7cd;
+  --color-sky-400: #6d93b0;
+  --color-sky-500: #4e7695;
+  --color-sky-600: #3d5f7c;
+  --color-sky-700: #334e66;
+  --color-sky-800: #2d4255;
+  --color-sky-900: #293848;
+
+  --color-blue-50: #f2f6f9;
+  --color-blue-100: #e1eaf1;
+  --color-blue-200: #c4d5e3;
+  --color-blue-300: #9bb7cd;
+  --color-blue-400: #6d93b0;
+  --color-blue-500: #4e7695;
+  --color-blue-600: #3d5f7c;
+  --color-blue-700: #334e66;
+  --color-blue-800: #2d4255;
+  --color-blue-900: #293848;
+
+  --color-cyan-50: #f2f6f9;
+  --color-cyan-100: #e1eaf1;
+  --color-cyan-200: #c4d5e3;
+  --color-cyan-300: #9bb7cd;
+  --color-cyan-400: #6d93b0;
+  --color-cyan-500: #4e7695;
+  --color-cyan-600: #3d5f7c;
+  --color-cyan-700: #334e66;
+  --color-cyan-800: #2d4255;
+  --color-cyan-900: #293848;
+
+  /* Ameixa — categorias secundárias (antes índigo/roxo/violeta) */
+  --color-indigo-50: #f6f3f7;
+  --color-indigo-100: #ebe4ee;
+  --color-indigo-200: #d7c9dc;
+  --color-indigo-300: #bba4c3;
+  --color-indigo-400: #9a7aa5;
+  --color-indigo-500: #7f5e8b;
+  --color-indigo-600: #6a4c75;
+  --color-indigo-700: #573f60;
+  --color-indigo-800: #49364f;
+  --color-indigo-900: #3e3043;
+
+  --color-purple-50: #f6f3f7;
+  --color-purple-100: #ebe4ee;
+  --color-purple-200: #d7c9dc;
+  --color-purple-300: #bba4c3;
+  --color-purple-400: #9a7aa5;
+  --color-purple-500: #7f5e8b;
+  --color-purple-600: #6a4c75;
+  --color-purple-700: #573f60;
+  --color-purple-800: #49364f;
+  --color-purple-900: #3e3043;
+
+  --color-violet-50: #f6f3f7;
+  --color-violet-100: #ebe4ee;
+  --color-violet-200: #d7c9dc;
+  --color-violet-500: #7f5e8b;
+  --color-violet-600: #6a4c75;
+  --color-violet-700: #573f60;
+
+  /* Neutros quentes (substituem o cinza-azulado padrão) */
+  --color-slate-50: #f8f7f4;
+  --color-slate-100: #f1efea;
+  --color-slate-200: #e4e1d9;
+  --color-slate-300: #cfcbc0;
+  --color-slate-400: #a29d91;
+  --color-slate-500: #77736a;
+  --color-slate-600: #5b5850;
+  --color-slate-700: #46443e;
+  --color-slate-800: #2f2e2a;
+  --color-slate-900: #1e1d1a;
+  --color-slate-950: #121210;
+
+  --color-gray-50: #f8f7f4;
+  --color-gray-100: #f1efea;
+  --color-gray-200: #e4e1d9;
+  --color-gray-300: #cfcbc0;
+  --color-gray-400: #a29d91;
+  --color-gray-500: #77736a;
+  --color-gray-600: #5b5850;
+  --color-gray-700: #46443e;
+  --color-gray-800: #2f2e2a;
+  --color-gray-900: #1e1d1a;
+
+  --color-cream: #f8f6f1;
+  --color-ink: #1b2a27;
+
+  /* Sombras suaves e em camadas (nada de brilho neon) */
+  --shadow-2xs: 0 1px 0 0 rgb(27 42 39 / 0.04);
+  --shadow-xs: 0 1px 2px 0 rgb(27 42 39 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(27 42 39 / 0.04), 0 2px 6px -2px rgb(27 42 39 / 0.06);
+  --shadow-md: 0 2px 4px rgb(27 42 39 / 0.04), 0 8px 20px -6px rgb(27 42 39 / 0.10);
+  --shadow-lg: 0 4px 8px rgb(27 42 39 / 0.04), 0 18px 40px -12px rgb(27 42 39 / 0.16);
+  --shadow-xl: 0 8px 16px rgb(27 42 39 / 0.05), 0 28px 60px -18px rgb(27 42 39 / 0.22);
+  --shadow-2xl: 0 12px 24px rgb(27 42 39 / 0.06), 0 40px 80px -24px rgb(27 42 39 / 0.28);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out-soft: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --animate-view-in: view-in 0.42s var(--ease-out-soft) both;
+  --animate-fade-up: fade-up 0.6s var(--ease-out-soft) both;
+}
+
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   BASE
+   --------------------------------------------------------------------- */
 html {
-  overflow-y: scroll !important;
-  scrollbar-gutter: stable !important;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
   width: 100%;
   margin: 0;
   padding: 0;
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
 }
 
 body {
@@ -16,60 +287,123 @@ body {
   margin: 0;
   padding: 0;
   overflow-x: hidden;
+  background-color: var(--color-cream);
+  color: var(--color-slate-900);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01", "ss03";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-/* Custom Scrollbar Design System - Subtle Neutral Gray */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+  letter-spacing: -0.015em;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: var(--color-brand-200);
+  color: var(--color-brand-950);
+}
+
+/* Foco visível e consistente para quem navega pelo teclado */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Transições suaves por padrão em elementos interativos */
+:where(button, a) {
+  transition-timing-function: var(--ease-out-soft);
+}
+
+/* Números alinhados em tabelas, medidas e valores */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-display {
+  font-optical-sizing: auto;
+  font-variation-settings: "SOFT" 50, "WONK" 0;
+  letter-spacing: -0.02em;
+}
+
+/* Barra de rolagem discreta */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
-
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
-  background-color: #cbd5e1;
+  background-color: var(--color-slate-300);
   border-radius: 9999px;
-  transition: background-color 0.2s ease;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
-
 ::-webkit-scrollbar-thumb:hover {
-  background-color: #94a3b8;
+  background-color: var(--color-slate-400);
 }
-
-/* Firefox */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: var(--color-slate-300) transparent;
 }
 
-@keyframes pulseGlow {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 0 0 25px rgba(16, 185, 129, 0.25), 0 0 50px rgba(5, 150, 105, 0.15);
-  }
-  50% {
-    transform: scale(1.04);
-    box-shadow: 0 0 45px rgba(16, 185, 129, 0.45), 0 0 75px rgba(2, 132, 199, 0.25);
-  }
-}
-
-.animate-pulse-glow {
-  animation: pulseGlow 3s ease-in-out infinite;
-}
-
-/* Global Smooth View Transitions */
-@keyframes viewFade {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
+/* Transição entre telas */
 .animate-view-transition {
-  animation: viewFade 0.16s ease-out forwards;
+  animation: view-in 0.42s var(--ease-out-soft) both;
 }
 
+/* Componentes reutilizáveis (classes curtas usadas em todo o app) */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-all duration-300 select-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-brand-800 text-white shadow-sm hover:bg-brand-900 hover:shadow-md active:scale-[0.98];
+}
+@utility btn-secondary {
+  @apply btn bg-white text-slate-800 ring-1 ring-slate-200 hover:ring-slate-300 hover:bg-slate-50 active:scale-[0.98];
+}
+@utility btn-ghost {
+  @apply btn text-slate-700 hover:bg-slate-900/5;
+}
+@utility card {
+  @apply rounded-2xl bg-white ring-1 ring-slate-900/[0.06] shadow-sm;
+}
+@utility field {
+  @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10;
+}
+@utility label {
+  @apply mb-1.5 block text-[13px] font-medium text-slate-700;
+}
+@utility eyebrow {
+  @apply text-[12px] font-medium uppercase tracking-[0.14em] text-brand-700;
+}
+
+/* Respeita quem prefere menos movimento (configuração do sistema) */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  body {
+    background: white;
+  }
+}

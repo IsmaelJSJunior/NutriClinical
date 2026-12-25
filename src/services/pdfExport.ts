@@ -1,22 +1,47 @@
 import { ReportRecord } from '../types';
-import { calculateIMC } from '../lib/utils';
+import { calculateIMC, parseNum } from '../lib/utils';
+import { professionalName, professionalSignature } from './auth';
 
 /**
  * Motor Editorial Clínico para Impressão e Exportação em PDF (Padrão A4)
  * Gera um documento clínico de alto padrão visual sem truncamento de texto,
  * com quebras de página inteligentes e identificação institucional completa.
  */
-export function generateClinicalDocumentHTML(report: ReportRecord): string {
+/** Troca caracteres especiais de HTML por versões seguras (impede que um texto vire código). */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Aplica escapeHtml em todos os textos do prontuário (inclusive dentro de listas e objetos). */
+function escapeDeep<T>(value: T): T {
+  if (typeof value === 'string') return escapeHtml(value) as unknown as T;
+  if (Array.isArray(value)) return value.map(escapeDeep) as unknown as T;
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = escapeDeep(v);
+    return out as T;
+  }
+  return value;
+}
+
+export function generateClinicalDocumentHTML(rawReport: ReportRecord): string {
+  // Todos os dados digitados são "limpos" antes de entrar no HTML do PDF
+  const report = escapeDeep(rawReport);
   const { formData } = report;
   const imcObj = calculateIMC(formData.peso, formData.altura);
 
-  const pesoNum = parseFloat(formData.peso || '');
+  const pesoNum = parseNum(formData.peso || '');
   const waterGoalMl =
     !isNaN(pesoNum) && pesoNum > 0
       ? Math.round(pesoNum * 40)
-      : parseFloat(formData.agua || '')
+      : parseNum(formData.agua || '')
       ? Math.round(
-          parseFloat(formData.agua) * (parseFloat(formData.agua) > 20 ? 1 : 1000)
+          parseNum(formData.agua) * (parseNum(formData.agua) > 20 ? 1 : 1000)
         )
       : 2500;
 
@@ -38,7 +63,7 @@ export function generateClinicalDocumentHTML(report: ReportRecord): string {
     formData.dobraBiceps,
   ];
   const somaDobras = dobrasKeys.reduce((acc, val) => {
-    const num = parseFloat(val || '0');
+    const num = parseNum(val || '0');
     return acc + (isNaN(num) ? 0 : num);
   }, 0);
 
@@ -354,10 +379,10 @@ export function generateClinicalDocumentHTML(report: ReportRecord): string {
   <!-- Header Oficial -->
   <div class="header-container">
     <div class="brand-block">
-      <img src="/logo.png" alt="NutriClinical Logo" class="logo-img" />
+      <img src="/brand/logo-256.webp" alt="NutriClinical Logo" class="logo-img" />
       <div>
         <div class="brand-title">Nutri<span>Clinical</span></div>
-        <div class="brand-subtitle">Dra. Maria Eduarda • Nutrição Clínica Funcional & Esportiva</div>
+        <div class="brand-subtitle">${escapeHtml(professionalName())} • ${escapeHtml(professionalSignature())}</div>
       </div>
     </div>
     <div class="header-meta">
@@ -623,8 +648,8 @@ ${deficienciasText}
       Documento confidencial emitido eletronicamente pelo sistema <strong>NutriClinical</strong> para uso exclusivo do paciente <strong>${formData.nome}</strong>. O conteúdo desta prescrição é protegido por sigilo profissional e orientações éticas em nutrição.
     </div>
     <div style="text-align: right;">
-      <strong>Dra. Maria Eduarda</strong><br/>
-      Nutrição Clínica Funcional & Esportiva
+      <strong>${escapeHtml(professionalName())}</strong><br/>${escapeHtml(professionalSignature())}<br/>
+      __SIG__
     </div>
   </div>
 </body>

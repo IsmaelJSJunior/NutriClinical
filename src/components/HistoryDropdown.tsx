@@ -82,7 +82,7 @@ export const HistoryDropdown: React.FC<HistoryDropdownProps> = ({
           e.stopPropagation();
           setIsOpen(!isOpen);
         }}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-100/90 hover:bg-slate-200/80 border border-slate-200/90 rounded-xl text-[11px] font-bold text-slate-700 transition cursor-pointer shadow-2xs hover:border-emerald-300"
+        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-100/90 hover:bg-slate-200/80 border border-slate-200/90 rounded-xl text-[12px] font-bold text-slate-700 transition cursor-pointer shadow-2xs hover:border-emerald-300"
         title="Histórico de consultas do paciente"
       >
         <History className="w-3 h-3 text-emerald-600 shrink-0" />
@@ -114,7 +114,7 @@ export const HistoryDropdown: React.FC<HistoryDropdownProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="fixed z-[85] bg-white/98 backdrop-blur-2xl border border-slate-200/90 rounded-2xl shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-150 ease-out select-none"
           >
-            <div className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 mb-1 flex items-center justify-between">
+            <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-b border-slate-100 mb-1 flex items-center justify-between">
               <span>Histórico de Avaliações</span>
               <span className="bg-slate-100 px-1.5 py-0.2 rounded font-mono font-bold text-slate-500">
                 {history.length}
@@ -142,14 +142,14 @@ export const HistoryDropdown: React.FC<HistoryDropdownProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-extrabold text-[11px]">
+                        <span className="font-semibold text-[12px]">
                           Consulta #{num}
                         </span>
-                        <span className="text-[10px] font-mono text-slate-400">
+                        <span className="text-[11px] font-mono text-slate-400">
                           {new Date(report.date).toLocaleDateString('pt-BR')}
                         </span>
                       </div>
-                      <div className="text-[10px] text-slate-400 mt-0.5 truncate">
+                      <div className="text-[11px] text-slate-400 mt-0.5 truncate">
                         {report.formData.peso} kg • {report.formData.tipoDieta || 'Personalizada'}
                       </div>
                     </div>

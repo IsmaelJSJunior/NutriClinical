@@ -8,6 +8,8 @@ import {
   AppView,
 } from './types';
 import { dataStore, getPinnedPatientCodes } from './services/storage';
+import { signOut, professionalName } from './services/auth';
+import { useAuth } from './hooks/useData';
 import { exportBackupJSON } from './lib/utils';
 import { BackgroundDecoration } from './components/BackgroundDecoration';
 import { Navbar } from './components/Navbar';
@@ -30,13 +32,17 @@ import { PatientLoginModal } from './components/PatientLoginModal';
 import { ImportBackupModal } from './components/ImportBackupModal';
 import { Toast } from './components/Toast';
 import { SplashScreen } from './components/SplashScreen';
+import { AdminDashboardView } from './components/AdminDashboardView';
+import { PasswordRecoveryModal, ProfileModal } from './components/AccountModals';
 
 export default function App() {
   // App State
   const [showSplash, setShowSplash] = useState(true);
-  const [role, setRole] = useState<UserRole>('guest');
+  // Login: quem define o papel (profissional/paciente/administrador) é o banco de dados.
+  const auth = useAuth();
+  const role: UserRole = auth.role;
+  const patientCode: string = auth.patientCode || '';
   const [currentView, setCurrentView] = useState<AppView>('dashboard');
-  const [patientCode, setPatientCode] = useState<string>('');
 
   // Data Collections
   const [reports, setReports] = useState<ReportRecord[]>([]);
@@ -52,6 +58,7 @@ export default function App() {
   const [showNutriLogin, setShowNutriLogin] = useState(false);
   const [showPatientLogin, setShowPatientLogin] = useState(false);
   const [showImportBackup, setShowImportBackup] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Calculator Session State (in-memory only, starts completely neutral/empty)
@@ -61,7 +68,7 @@ export default function App() {
     setToastMessage(msg);
   };
 
-  // Subscribe to storage updates (Firestore + LocalStorage)
+  // Assina as atualizações dos dados (Supabase em tempo real)
   useEffect(() => {
     const unsubReports = dataStore.subscribeReports((data) => {
       setReports(data);
@@ -75,24 +82,22 @@ export default function App() {
       setChatMessages(data);
     });
 
-    // Check existing session in localStorage
-    const savedRole = localStorage.getItem('nutriclinical_session_role') || localStorage.getItem('nutrismart_session_role');
-    const savedCode = localStorage.getItem('nutriclinical_session_patient_code') || localStorage.getItem('nutrismart_session_patient_code');
-    if (savedRole === 'nutri') {
-      setRole('nutri');
-      setCurrentView('dashboard');
-    } else if (savedRole === 'patient' && savedCode) {
-      setRole('patient');
-      setPatientCode(savedCode);
-      setCurrentView('patient-portal');
-    }
-
     return () => {
       unsubReports();
       unsubAgenda();
       unsubChat();
     };
   }, []);
+
+  // Ao entrar/sair, volta para a tela inicial do papel atual
+  useEffect(() => {
+    if (auth.loading) return;
+    setViewHistory([]);
+    setActiveReport(null);
+    setActiveChatPatient(null);
+    setCurrentView(auth.role === 'patient' ? 'patient-portal' : 'dashboard');
+    setShowProfile(false);
+  }, [auth.role, auth.userId, auth.loading]);
 
   // Ensure scroll is at top on screen change
   useEffect(() => {
@@ -101,36 +106,32 @@ export default function App() {
 
   // Login handlers
   const handleNutriLoginSuccess = () => {
-    setRole('nutri');
-    setCurrentView('dashboard');
-    localStorage.setItem('nutriclinical_session_role', 'nutri');
-    localStorage.removeItem('nutrismart_session_role');
-    showToast('Bem-vinda, Dra. Maria Eduarda! Sessão iniciada.');
+    showToast(`Olá, ${professionalName('profissional')}! Sessão iniciada.`);
   };
 
   const handlePatientLoginSuccess = (code: string) => {
-    setRole('patient');
-    setPatientCode(code);
-    setCurrentView('patient-portal');
-    localStorage.setItem('nutriclinical_session_role', 'patient');
-    localStorage.setItem('nutriclinical_session_patient_code', code);
-    localStorage.removeItem('nutrismart_session_role');
-    localStorage.removeItem('nutrismart_session_patient_code');
-    showToast(`Acesso ao Prontuário ${code} realizado com sucesso!`);
+    showToast(`Bem-vindo(a) ao seu portal (${code}).`);
   };
 
-  const handleLogout = () => {
-    setRole('guest');
-    setCurrentView('dashboard');
-    setPatientCode('');
+  const handleLogout = async () => {
     setActiveReport(null);
     setActiveChatPatient(null);
     setCalculatorSession(DEFAULT_CALCULATOR_SESSION);
-    localStorage.removeItem('nutriclinical_session_role');
-    localStorage.removeItem('nutriclinical_session_patient_code');
-    localStorage.removeItem('nutrismart_session_role');
-    localStorage.removeItem('nutrismart_session_patient_code');
-    showToast('Você encerrou a sessão.');
+    try {
+      await signOut();
+      showToast('Você encerrou a sessão.');
+    } catch {
+      showToast('Não foi possível encerrar a sessão. Tente novamente.');
+    }
+  };
+
+  const handleDeleteReport = async (id: string, successMsg: string) => {
+    try {
+      await dataStore.deleteReport(id);
+      showToast(successMsg);
+    } catch (e: any) {
+      showToast(e?.message || 'Não foi possível remover o prontuário.');
+    }
   };
 
   // Export Complete Backup
@@ -153,6 +154,7 @@ export default function App() {
     calculatorState?: any;
     pinnedPatients?: string[];
   }) => {
+    // Se der erro, a janela de importação mostra a mensagem
     await dataStore.restoreBackup(data);
     showToast('Backup restaurado e sincronizado com sucesso!');
   };
@@ -236,10 +238,10 @@ export default function App() {
   };
 
   return (
-    <div className="text-slate-900 flex flex-col relative font-sans selection:bg-emerald-500 selection:text-white min-h-screen w-full">
-      {/* 4-Second Clinical Loading Splash Screen */}
+    <div className="relative flex min-h-screen w-full flex-col font-sans text-slate-900">
+      {/* Tela de abertura curta (some assim que o login é verificado) */}
       {showSplash && (
-        <SplashScreen onFinish={() => setShowSplash(false)} durationMs={4000} />
+        <SplashScreen onFinish={() => setShowSplash(false)} durationMs={900} ready={!auth.loading} />
       )}
 
       {/* Dynamic Ambient Background */}
@@ -251,8 +253,7 @@ export default function App() {
         patientCode={patientCode}
         unreadChatCount={unreadChatCount}
         currentView={currentView}
-        onOpenNutriLogin={() => setShowNutriLogin(true)}
-        onOpenPatientLogin={() => setShowPatientLogin(true)}
+        onOpenProfile={() => setShowProfile(true)}
         onLogout={handleLogout}
         onNavigate={handleNavigate}
         onBack={handleBack}
@@ -264,25 +265,33 @@ export default function App() {
       {/* Main App View Router with Fluid Global Transitions */}
       <main
         key={`${role}-${currentView}`}
-        className={role === 'guest' ? 'relative z-10 flex-1 w-full flex flex-col items-center px-3 sm:px-6 py-6 sm:py-10 animate-view-transition' : 'relative z-10 flex-1 pb-8 animate-view-transition'}
+        className={
+          role === 'guest'
+            ? 'relative z-10 w-full flex-1'
+            : role === 'nutri'
+            ? 'relative z-10 flex-1 pb-24 animate-view-transition lg:pb-10'
+            : 'relative z-10 flex-1 pb-10 animate-view-transition'
+        }
       >
-        {/* 1. GUEST LANDING VIEW */}
-        {role === 'guest' && (
+        {/* 1. PÁGINA INICIAL (visitante) */}
+        {role === 'guest' && !auth.loading && (
           <LandingView
-            onSelectNutri={() => setShowNutriLogin(true)}
-            onSelectPatient={() => setShowPatientLogin(true)}
             onOpenNutriLogin={() => setShowNutriLogin(true)}
             onOpenPatientLogin={() => setShowPatientLogin(true)}
-            patientCount={reports.length}
-            unreadCount={unreadChatCount}
           />
         )}
+
+        {/* 1b. PAINEL DO ADMINISTRADOR */}
+        {role === 'admin' && <AdminDashboardView onToast={showToast} />}
 
         {/* 2. NUTRI DASHBOARD VIEW */}
         {role === 'nutri' && currentView === 'dashboard' && (
           <NutriDashboard
             reports={reports}
             agenda={agenda}
+            messages={chatMessages}
+            unreadCount={unreadChatCount}
+            onNavigateToChat={(code) => handleOpenChatForPatient(code)}
             onNewConsultation={() => {
               setFormPatientCode(undefined);
               handleNavigate('new-form');
@@ -296,10 +305,7 @@ export default function App() {
               setActiveReport(report);
               handleNavigate('report-view');
             }}
-            onDeleteReport={async (id) => {
-              await dataStore.deleteReport(id);
-              showToast('Prontuário removido com sucesso.');
-            }}
+            onDeleteReport={(id) => handleDeleteReport(id, 'Prontuário removido com sucesso.')}
             onExportBackup={handleExportBackup}
             onImportBackup={() => setShowImportBackup(true)}
           />
@@ -313,7 +319,11 @@ export default function App() {
             onPlanGenerated={(report) => {
               setActiveReport(report);
               handleNavigate('report-view');
-              showToast(`Prescrição inteligente gerada com sucesso para ${report.formData.nome}!`);
+              showToast(
+                (report.aiMealPlan || '').startsWith('⚠️')
+                  ? 'Atenção: a IA estava indisponível e foi usado um MODELO GENÉRICO. Revise o plano antes de entregar.'
+                  : `Prescrição inteligente gerada com sucesso para ${report.formData.nome}!`
+              );
             }}
             onBack={handleBack}
           />
@@ -343,15 +353,12 @@ export default function App() {
               handleNavigate('report-view');
             }}
             onNewConsultationForPatient={(code) => handleNewConsultation(code)}
-            onDeleteReport={async (id) => {
-              await dataStore.deleteReport(id);
-              showToast('Prontuário removido.');
-            }}
+            onDeleteReport={(id) => handleDeleteReport(id, 'Prontuário removido.')}
             onBack={handleBack}
           />
         )}
 
-        {/* 6. CLINIC AGENDA QUALISAN */}
+        {/* 6. AGENDA */}
         {role === 'nutri' && currentView === 'agenda' && (
           <AgendaView agenda={agenda} onBack={handleBack} />
         )}
@@ -401,7 +408,7 @@ export default function App() {
         )}
 
         {/* 12. PATIENT PORTAL DASHBOARD */}
-        {role === 'patient' && (
+        {role === 'patient' && patientCode && (
           <PatientDashboardView
             patientCode={patientCode}
             patientName={
@@ -425,11 +432,13 @@ export default function App() {
 
       {showPatientLogin && (
         <PatientLoginModal
-          reports={reports}
           onSuccess={handlePatientLoginSuccess}
           onClose={() => setShowPatientLogin(false)}
         />
       )}
+
+      <ProfileModal open={showProfile} onClose={() => setShowProfile(false)} onSaved={showToast} />
+      <PasswordRecoveryModal onDone={showToast} />
 
       {showImportBackup && (
         <ImportBackupModal

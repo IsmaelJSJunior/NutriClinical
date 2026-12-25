@@ -155,7 +155,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 <div className="flex flex-col truncate">
                   <span className="truncate">{opt.label}</span>
                   {opt.sublabel && (
-                    <span className="text-[10px] text-slate-400 font-normal">{opt.sublabel}</span>
+                    <span className="text-[11px] text-slate-400 font-normal">{opt.sublabel}</span>
                   )}
                 </div>
 

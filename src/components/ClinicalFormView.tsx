@@ -18,7 +18,6 @@ import {
   Lock,
   Eye,
   EyeOff,
-  Sparkles,
   KeyRound,
   Dice5,
   Camera,
@@ -29,10 +28,13 @@ import {
   Droplets,
   Plus,
   Check,
+  Lightbulb,
 } from 'lucide-react';
 import { PatientFormData, ReportRecord, AiNutritionPlan, PatientPhoto } from '../types';
-import { calculateIMC, generatePatientCode } from '../lib/utils';
-import { requestMealPlanAI } from '../services/ai';
+import { calculateIMC, generatePatientCode, parseNum, parseHeightCm, heightLooksLikeMeters } from '../lib/utils';
+import { requestMealPlanAI, setPatientAccess } from '../services/ai';
+import { rememberPatientPassword } from '../lib/sessionSecrets';
+import { isValidPatientCode, MIN_PASSWORD_LENGTH } from '../lib/patientAccount';
 import { dataStore } from '../services/storage';
 import { CustomSelect } from './CustomSelect';
 
@@ -59,19 +61,29 @@ const DIET_STRATEGIES = [
 
 const PRESET_CALORIES = ['1200', '1500', '1800', '2000', '2200', '2500'];
 
+/**
+ * Meta calórica automática — Harris-Benedict (mesma equação da Calculadora).
+ * Homens:   66,47 + (13,75 × P) + (5 × A) − (6,76 × I)
+ * Mulheres: 655,1 + (9,56 × P) + (1,85 × A) − (4,68 × I)
+ * Retorna null se faltar sexo, idade, peso ou altura (não "chuta" valores).
+ */
 export function estimateCalorieNeeds(
   pesoStr: string,
   alturaStr: string,
   idadeStr: string,
+  sexo: string | undefined,
   exercicioStr: string,
   objetivoStr: string
-): number {
-  const peso = parseFloat(pesoStr) || 70;
-  const altura = parseFloat(alturaStr) || 168;
-  const idade = parseFloat(idadeStr) || 30;
+): number | null {
+  const peso = parseNum(pesoStr);
+  const altura = parseHeightCm(alturaStr);
+  const idade = parseNum(idadeStr);
+  if (!(peso > 0) || !(altura > 0) || !(idade > 0) || (sexo !== 'M' && sexo !== 'F')) return null;
 
-  // Equação Mifflin-St Jeor balanceada
-  const bmr = 10 * peso + 6.25 * altura - 5 * idade - 50;
+  const bmr =
+    sexo === 'M'
+      ? 66.47 + 13.75 * peso + 5 * altura - 6.76 * idade
+      : 655.1 + 9.56 * peso + 1.85 * altura - 4.68 * idade;
 
   let factor = 1.2;
   if (exercicioStr.includes('Leve')) factor = 1.375;
@@ -116,7 +128,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
   const [formData, setFormData] = useState<PatientFormData>({
     nome: '',
     idade: '',
-    sexo: 'F',
+    sexo: '',
     telefone: '',
     email: '',
     senha: '',
@@ -179,39 +191,40 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       formData.peso,
       formData.altura,
       formData.idade,
+      formData.sexo,
       formData.exercicio,
       formData.objetivo
     );
-  }, [formData.peso, formData.altura, formData.idade, formData.exercicio, formData.objetivo]);
+  }, [formData.peso, formData.altura, formData.idade, formData.sexo, formData.exercicio, formData.objetivo]);
 
   // Keep formData.calorias in sync when in 'ai' mode
   useEffect(() => {
     if (calorieMode === 'ai') {
       setFormData((prev) => ({
         ...prev,
-        calorias: String(calculatedAiCalories),
+        calorias: calculatedAiCalories ? String(calculatedAiCalories) : '',
       }));
     }
   }, [calorieMode, calculatedAiCalories]);
 
   // Dynamic Hydration Goal (40 ml/kg)
   const recommendedWaterMl = useMemo(() => {
-    const peso = parseFloat(formData.peso);
+    const peso = parseNum(formData.peso);
     if (!peso || peso <= 0) return null;
     return Math.round(peso * 40);
   }, [formData.peso]);
 
   // 9 Skinfold Protocol & Siri Equation for % Body Fat
   const skinfoldMetrics = useMemo(() => {
-    const dTriceps = parseFloat(formData.dobraTriceps || '0') || 0;
-    const dSubescapular = parseFloat(formData.dobraSubescapular || '0') || 0;
-    const dAxilarMedia = parseFloat(formData.dobraAxilarMedia || '0') || 0;
-    const dPeitoral = parseFloat(formData.dobraPeitoral || '0') || 0;
-    const dSuprailiaca = parseFloat(formData.dobraSuprailiaca || '0') || 0;
-    const dAbdominal = parseFloat(formData.dobraAbdominal || '0') || 0;
-    const dCoxa = parseFloat(formData.dobraCoxa || '0') || 0;
-    const dPanturrilha = parseFloat(formData.dobraPanturrilha || '0') || 0;
-    const dBiceps = parseFloat(formData.dobraBiceps || '0') || 0;
+    const dTriceps = parseNum(formData.dobraTriceps || '0') || 0;
+    const dSubescapular = parseNum(formData.dobraSubescapular || '0') || 0;
+    const dAxilarMedia = parseNum(formData.dobraAxilarMedia || '0') || 0;
+    const dPeitoral = parseNum(formData.dobraPeitoral || '0') || 0;
+    const dSuprailiaca = parseNum(formData.dobraSuprailiaca || '0') || 0;
+    const dAbdominal = parseNum(formData.dobraAbdominal || '0') || 0;
+    const dCoxa = parseNum(formData.dobraCoxa || '0') || 0;
+    const dPanturrilha = parseNum(formData.dobraPanturrilha || '0') || 0;
+    const dBiceps = parseNum(formData.dobraBiceps || '0') || 0;
 
     const soma9 =
       dTriceps +
@@ -232,10 +245,12 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       dAbdominal +
       dCoxa;
 
-    const idade = parseFloat(formData.idade) || 30;
-    const isFemale = (formData.sexo || 'F').toUpperCase() === 'F';
+    // Sexo e idade são obrigatórios: sem eles o cálculo não é feito (nada de valores padrão escondidos)
+    const idade = parseNum(formData.idade);
+    const sexoOk = formData.sexo === 'M' || formData.sexo === 'F';
+    const isFemale = formData.sexo === 'F';
 
-    if (soma7 > 0 && idade > 0) {
+    if (soma7 > 0 && idade > 0 && sexoOk) {
       let dc = 0;
       if (isFemale) {
         // Jackson & Pollock 7 dobras mulheres
@@ -630,7 +645,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       idade: existing.formData.idade,
       telefone: existing.formData.telefone,
       email: existing.formData.email,
-      senha: existing.formData.senha || prev.senha,
+      senha: '', // paciente já cadastrado: em branco mantém a senha atual
     }));
   };
 
@@ -650,7 +665,15 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       setErrorMessage('Por favor, informe o nome do paciente.');
       return;
     }
-    if (!formData.peso || !formData.altura) {
+    if (formData.sexo !== 'M' && formData.sexo !== 'F') {
+      setErrorMessage('Selecione o sexo biológico do paciente.');
+      return;
+    }
+    if (!(parseNum(formData.idade) > 0)) {
+      setErrorMessage('Informe a idade do paciente.');
+      return;
+    }
+    if (!(parseNum(formData.peso) > 0) || !(parseHeightCm(formData.altura) > 0)) {
       setErrorMessage('Peso e altura são obrigatórios para o cálculo nutricional.');
       return;
     }
@@ -658,8 +681,19 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       setErrorMessage('Por favor, defina o Código Localizador do Paciente.');
       return;
     }
-    if (!formData.senha?.trim()) {
+    const typedCode = formData.patientCode.trim().toUpperCase();
+    if (!isValidPatientCode(typedCode)) {
+      setErrorMessage('O Código Localizador deve ter de 3 a 20 letras ou números (sem espaços).');
+      return;
+    }
+    const isExistingPatient = existingReports.some((r) => r.patientCode.toUpperCase() === typedCode);
+    const newPassword = (formData.senha || '').trim();
+    if (!isExistingPatient && !newPassword) {
       setErrorMessage('Por favor, defina a Senha de Acesso do Paciente para o portal.');
+      return;
+    }
+    if (newPassword && newPassword.length < MIN_PASSWORD_LENGTH) {
+      setErrorMessage(`A senha do paciente precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
       return;
     }
 
@@ -676,23 +710,31 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
     const payload: PatientFormData = {
       ...formData,
       patientCode: pCode,
-      senha: formData.senha.trim(),
+      senha: undefined, // a senha vai só para o servidor de login, nunca para o prontuário
       densidadeCorporal: skinfoldMetrics.dc || formData.densidadeCorporal || '',
       percentualGordura: skinfoldMetrics.gc || formData.percentualGordura || '',
       classificacaoGordura: skinfoldMetrics.classificacao || formData.classificacaoGordura || '',
     };
 
     try {
+      if (newPassword) {
+        setLoadingStep('Criando o acesso do paciente ao portal...');
+        await setPatientAccess(pCode, newPassword);
+        rememberPatientPassword(pCode, newPassword);
+      }
+
       setLoadingStep('Analisando perfil metabólico e queixas clínicas...');
       await new Promise((r) => setTimeout(r, 400));
 
       setLoadingStep('Calculando macros, estratégia e carências com IA NutriClinical...');
-      const aiResponse: AiNutritionPlan = await requestMealPlanAI(payload);
+      const { fallback: _fallback, ...aiResponse }: AiNutritionPlan & { fallback?: boolean } =
+        await requestMealPlanAI(payload);
 
       setLoadingStep('Formatando prescrição clínica...');
 
       const newReport: ReportRecord = {
-        id: 'rep_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+        // ID único na plataforma inteira (vários profissionais gravam na mesma tabela)
+        id: `rep_${Date.now()}_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
         date: new Date().toISOString(),
         patientCode: pCode,
         formData: payload,
@@ -712,22 +754,24 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-1.5 sm:pt-2 pb-10 space-y-2.5 sm:space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-10 space-y-5">
       {/* Top Header Card - Standardized Design System */}
-      <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 border border-emerald-100/90 shadow-2xs flex items-center justify-between gap-3">
+      <div className="pb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 sm:gap-3">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-100/90 text-emerald-700 flex items-center justify-center shadow-2xs border border-emerald-200/60 shrink-0">
+          <div className="hidden">
             <ClipboardEdit className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div>
-            <h1 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">Nova Ficha</h1>
-            <p className="text-[11px] sm:text-xs text-slate-500 font-medium">
-              Anamnese clínica, dados antropométricos e prescrição personalizada
+            <h1 className="font-display text-[30px] leading-tight text-ink sm:text-[38px]">Nova consulta</h1>
+            <p className="mt-1 text-[14px] text-slate-500">
+              Anamnese, avaliação antropométrica e plano alimentar
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {/* Botão de dados fictícios: só aparece no ambiente de testes (npm run dev) */}
+          {import.meta.env.DEV && (
           <button
             type="button"
             onClick={handleFillTestData}
@@ -737,6 +781,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             <Dice5 className="w-4 h-4 text-amber-600 group-hover:rotate-12 transition-transform" />
             <span className="hidden sm:inline">Dados de Teste</span>
           </button>
+          )}
         </div>
       </div>
 
@@ -744,14 +789,14 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       {matchingPatient && matchingPatient.patientCode !== formData.patientCode && (
         <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 animate-in fade-in">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-sky-200 text-sky-800 flex items-center justify-center font-black text-xs shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-sky-200 text-sky-800 flex items-center justify-center font-semibold text-xs shrink-0">
               {matchingPatient.patientCode}
             </div>
             <div>
               <h4 className="text-xs font-bold text-sky-900">
                 Paciente já cadastrado: {matchingPatient.formData.nome}
               </h4>
-              <p className="text-[11px] text-sky-700">
+              <p className="text-[12px] text-sky-700">
                 Deseja vincular ao código existente para manter a evolução temporal?
               </p>
             </div>
@@ -772,7 +817,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
         <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-3.5">
           <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
             <User className="w-4 h-4 text-emerald-600" />
-            <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-wider">
+            <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">
               1. Identificação & Acesso do Paciente
             </h2>
           </div>
@@ -802,8 +847,8 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                   type="button"
                   onClick={() => setFormData((p) => ({ ...p, sexo: 'F' }))}
                   className={`rounded-xl border font-bold text-xs flex items-center justify-center transition cursor-pointer ${
-                    (formData.sexo || 'F') === 'F'
-                      ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-2xs font-extrabold'
+                    formData.sexo === 'F'
+                      ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-2xs font-semibold'
                       : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                   }`}
                 >
@@ -814,7 +859,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                   onClick={() => setFormData((p) => ({ ...p, sexo: 'M' }))}
                   className={`rounded-xl border font-bold text-xs flex items-center justify-center transition cursor-pointer ${
                     formData.sexo === 'M'
-                      ? 'bg-sky-50 border-sky-300 text-sky-700 shadow-2xs font-extrabold'
+                      ? 'bg-sky-50 border-sky-300 text-sky-700 shadow-2xs font-semibold'
                       : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                   }`}
                 >
@@ -825,7 +870,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Idade
+                Idade <span className="text-rose-500">*</span>
               </label>
               <input
                 type="number"
@@ -847,24 +892,29 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 required
                 value={formData.patientCode}
                 onChange={(e) => setFormData((p) => ({ ...p, patientCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
-                placeholder="Ex: CAR1"
-                maxLength={8}
+                placeholder="Ex: CAR123"
+                maxLength={20}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold uppercase tracking-wider text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Senha de Acesso do Paciente <span className="text-rose-500">*</span>
+                Senha de Acesso do Paciente{' '}
+                {existingReports.some((r) => r.patientCode.toUpperCase() === (formData.patientCode || '').toUpperCase()) ? (
+                  <span className="text-slate-400 normal-case font-medium">(em branco = manter a atual)</span>
+                ) : (
+                  <span className="text-rose-500">*</span>
+                )}
               </label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
                   name="senha"
-                  required
+                  autoComplete="new-password"
                   value={formData.senha || ''}
                   onChange={handleChange}
-                  placeholder="Defina a senha para o portal"
+                  placeholder={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres`}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-10"
                 />
                 <button
@@ -899,11 +949,11 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Scale className="w-4 h-4 text-emerald-600" />
-              <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-wider">
+              <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">
                 2. Antropometria & Circunferências Bilaterais
               </h2>
             </div>
-            <span className="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+            <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
               Medidas em Centímetros (cm)
             </span>
           </div>
@@ -915,7 +965,8 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </label>
               <div className="relative">
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="peso"
                   required
@@ -934,7 +985,8 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </label>
               <div className="relative">
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   name="altura"
                   required
                   value={formData.altura}
@@ -944,19 +996,24 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 />
                 <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">cm</span>
               </div>
+              {heightLooksLikeMeters(formData.altura) && (
+                <p className="text-[12px] text-amber-700 font-semibold mt-1">
+                  Parece que a altura está em metros. Vamos considerar {Math.round(parseHeightCm(formData.altura))} cm.
+                </p>
+              )}
             </div>
 
             {/* Live IMC Widget */}
-            <div className="p-3 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200/80 flex items-center justify-between gap-2">
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-white shadow-2xs flex items-center justify-center text-emerald-700 font-black text-xs">
+                <div className="w-8 h-8 rounded-lg bg-white shadow-2xs flex items-center justify-center text-emerald-700 font-semibold text-xs">
                   IMC
                 </div>
                 <div>
                   <div className="text-xs font-bold text-slate-700">
-                    IMC: <span className="text-sm font-black text-slate-900">{imcResult.value}</span>
+                    IMC: <span className="text-sm font-semibold text-slate-900">{imcResult.value}</span>
                   </div>
-                  <span className={`text-[11px] font-black ${imcResult.colorClass}`}>
+                  <span className={`text-[12px] font-semibold ${imcResult.colorClass}`}>
                     {imcResult.classification}
                   </span>
                 </div>
@@ -967,17 +1024,18 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           {/* Sub-bloco 1: Braços Bilaterais */}
           <div className="p-3 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 Membros Superiores: Braços (cm)
               </span>
-              <span className="text-[10px] text-slate-400 font-medium">Relaxado vs. Contraído</span>
+              <span className="text-[11px] text-slate-400 font-medium">Relaxado vs. Contraído</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Braço Direito (Relaxado)</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Braço Direito (Relaxado)</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="bracoDireitoRelaxado"
                   value={formData.bracoDireitoRelaxado || formData.braco || ''}
@@ -991,9 +1049,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Braço Esquerdo (Relaxado)</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Braço Esquerdo (Relaxado)</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="bracoEsquerdoRelaxado"
                   value={formData.bracoEsquerdoRelaxado || ''}
@@ -1004,9 +1063,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Braço Direito (Contraído)</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Braço Direito (Contraído)</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="bracoDireitoContraido"
                   value={formData.bracoDireitoContraido || ''}
@@ -1017,9 +1077,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Braço Esquerdo (Contraído)</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Braço Esquerdo (Contraído)</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="bracoEsquerdoContraido"
                   value={formData.bracoEsquerdoContraido || ''}
@@ -1033,15 +1094,16 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
 
           {/* Sub-bloco 2: Tronco */}
           <div className="p-3 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-2">
-            <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-teal-500" />
               Tronco & Perímetros Centrais (cm)
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Ombros</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Ombros</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="ombros"
                   value={formData.ombros || ''}
@@ -1052,9 +1114,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Peitoral / Tórax</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Peitoral / Tórax</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="peitoral"
                   value={formData.peitoral || formData.peito || ''}
@@ -1068,9 +1131,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Cintura</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Cintura</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="cintura"
                   value={formData.cintura}
@@ -1081,9 +1145,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Abdômen</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Abdômen</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="abdomen"
                   value={formData.abdomen}
@@ -1094,9 +1159,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Quadril</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Quadril</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="quadril"
                   value={formData.quadril}
@@ -1110,15 +1176,16 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
 
           {/* Sub-bloco 3: Membros Inferiores Bilaterais */}
           <div className="p-3 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-2">
-            <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-sky-500" />
               Membros Inferiores Bilaterais (cm)
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Coxa Direita</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Coxa Direita</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="coxaDireita"
                   value={formData.coxaDireita || formData.coxa || ''}
@@ -1132,9 +1199,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Coxa Esquerda</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Coxa Esquerda</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="coxaEsquerda"
                   value={formData.coxaEsquerda || ''}
@@ -1145,9 +1213,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Panturrilha Direita</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Panturrilha Direita</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="panturrilhaDireita"
                   value={formData.panturrilhaDireita || formData.panturrilha || ''}
@@ -1161,9 +1230,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] font-bold text-slate-600 block mb-1">Panturrilha Esquerda</span>
+                <span className="text-[11px] font-bold text-slate-600 block mb-1">Panturrilha Esquerda</span>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   step="0.1"
                   name="panturrilhaEsquerda"
                   value={formData.panturrilhaEsquerda || ''}
@@ -1181,7 +1251,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Percent className="w-4 h-4 text-emerald-600" />
-              <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-wider">
+              <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">
                 3. Pregas Cutâneas (Protocolo de 9 Dobras em mm)
               </h2>
             </div>
@@ -1190,11 +1260,12 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           {/* 9 Dobras Inputs Grid */}
           <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2 text-xs">
             <div>
-              <span className="text-[10px] font-bold text-slate-600 block mb-1 truncate" title="Tríceps">
+              <span className="text-[11px] font-bold text-slate-600 block mb-1 truncate" title="Tríceps">
                 1. Tríceps
               </span>
               <input
-                type="number"
+                type="text"
+                  inputMode="decimal"
                 step="0.1"
                 name="dobraTriceps"
                 value={formData.dobraTriceps || ''}
@@ -1205,11 +1276,12 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-slate-600 block mb-1 truncate" title="Subescapular">
+              <span className="text-[11px] font-bold text-slate-600 block mb-1 truncate" title="Subescapular">
                 2. Subescapular
               </span>
               <input
-                type="number"
+                type="text"
+                  inputMode="decimal"
                 step="0.1"
                 name="dobraSubescapular"
                 value={formData.dobraSubescapular || ''}
@@ -1220,11 +1292,12 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-slate-600 block mb-1 truncate" title="Axilar Média">
+              <span className="text-[11px] font-bold text-slate-600 block mb-1 truncate" title="Axilar Média">
                 3. Axilar Média
               </span>
               <input
-                type="number"
+                type="text"
+                  inputMode="decimal"
                 step="0.1"
                 name="dobraAxilarMedia"
                 value={formData.dobraAxilarMedia || ''}
@@ -1235,11 +1308,12 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-slate-600 block mb-1 truncate" title="Peitoral">
+              <span className="text-[11px] font-bold text-slate-600 block mb-1 truncate" title="Peitoral">
                 4. Peitoral
               </span>
               <input
-                type="number"
+                type="text"
+                  inputMode="decimal"
                 step="0.1"
                 name="dobraPeitoral"
                 value={formData.dobraPeitoral || ''}
@@ -1250,11 +1324,12 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-slate-600 block mb-1 truncate" title="Supra-ilíaca">
+              <span className="text-[11px] font-bold text-slate-600 block mb-1 truncate" title="Supra-ilíaca">
                 5. Supra-ilíaca
               </span>
               <input
-                type="number"
+                type="text"
+                  inputMode="decimal"
                 step="0.1"
                 name="dobraSuprailiaca"
                 value={formData.dobraSuprailiaca || ''}
@@ -1265,11 +1340,12 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-slate-600 block mb-1 truncate" title="Abdominal">
+              <span className="text-[11px] font-bold text-slate-600 block mb-1 truncate" title="Abdominal">
                 6. Abdominal
               </span>
               <input
-                type="number"
+                type="text"
+                  inputMode="decimal"
                 step="0.1"
                 name="dobraAbdominal"
                 value={formData.dobraAbdominal || ''}
@@ -1280,11 +1356,12 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-slate-600 block mb-1 truncate" title="Coxa">
+              <span className="text-[11px] font-bold text-slate-600 block mb-1 truncate" title="Coxa">
                 7. Coxa
               </span>
               <input
-                type="number"
+                type="text"
+                  inputMode="decimal"
                 step="0.1"
                 name="dobraCoxa"
                 value={formData.dobraCoxa || ''}
@@ -1295,11 +1372,12 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-slate-600 block mb-1 truncate" title="Panturrilha">
+              <span className="text-[11px] font-bold text-slate-600 block mb-1 truncate" title="Panturrilha">
                 8. Panturrilha
               </span>
               <input
-                type="number"
+                type="text"
+                  inputMode="decimal"
                 step="0.1"
                 name="dobraPanturrilha"
                 value={formData.dobraPanturrilha || ''}
@@ -1310,11 +1388,12 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] font-bold text-slate-600 block mb-1 truncate" title="Bíceps">
+              <span className="text-[11px] font-bold text-slate-600 block mb-1 truncate" title="Bíceps">
                 9. Bíceps
               </span>
               <input
-                type="number"
+                type="text"
+                  inputMode="decimal"
                 step="0.1"
                 name="dobraBiceps"
                 value={formData.dobraBiceps || ''}
@@ -1326,9 +1405,9 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           </div>
 
           {/* Real-time Siri & Body Density Highlights Card */}
-          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50/80 via-teal-50/80 to-sky-50/80 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-600 text-white font-black text-sm flex items-center justify-center shadow-2xs shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white font-semibold text-sm flex items-center justify-center shadow-2xs shrink-0">
                 %GC
               </div>
               <div>
@@ -1337,16 +1416,18 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 </div>
                 {skinfoldMetrics.gc ? (
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-xl sm:text-2xl font-black text-emerald-800">
+                    <span className="text-xl sm:text-2xl font-semibold text-emerald-800">
                       {skinfoldMetrics.gc}%
                     </span>
-                    <span className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border shadow-2xs ${skinfoldMetrics.colorClass}`}>
+                    <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border shadow-2xs ${skinfoldMetrics.colorClass}`}>
                       {skinfoldMetrics.classificacao}
                     </span>
                   </div>
                 ) : (
                   <span className="text-xs text-slate-400 font-medium">
-                    Preencha as dobras para o cálculo automático em tempo real
+                    {(formData.sexo !== 'M' && formData.sexo !== 'F') || !(parseNum(formData.idade) > 0)
+                      ? 'Informe o sexo e a idade do paciente para calcular o % de gordura'
+                      : 'Preencha as dobras para o cálculo automático em tempo real'}
                   </span>
                 )}
               </div>
@@ -1354,15 +1435,15 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
 
             <div className="flex items-center gap-3 self-end sm:self-center border-t sm:border-t-0 sm:border-l border-emerald-200/80 pt-2 sm:pt-0 sm:pl-4 text-xs font-mono">
               <div>
-                <span className="text-[10px] text-slate-400 block uppercase font-bold">Densidade (DC)</span>
+                <span className="text-[11px] text-slate-400 block uppercase font-bold">Densidade (DC)</span>
                 <span className="font-bold text-slate-700">{skinfoldMetrics.dc ? `${skinfoldMetrics.dc} g/cm³` : '--'}</span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 block uppercase font-bold">Soma 7 Dobras</span>
+                <span className="text-[11px] text-slate-400 block uppercase font-bold">Soma 7 Dobras</span>
                 <span className="font-bold text-slate-700">{skinfoldMetrics.soma7} mm</span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 block uppercase font-bold">Total 9 Dobras</span>
+                <span className="text-[11px] text-slate-400 block uppercase font-bold">Total 9 Dobras</span>
                 <span className="font-bold text-slate-700">{skinfoldMetrics.soma9} mm</span>
               </div>
             </div>
@@ -1374,7 +1455,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Camera className="w-4 h-4 text-indigo-600" />
-              <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-wider">
+              <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">
                 4. Fotos de Acompanhamento & Evolução Visual
               </h2>
             </div>
@@ -1409,7 +1490,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               <p className="text-xs font-bold text-slate-600">
                 Nenhuma foto anexada para esta consulta
               </p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[12px] text-slate-400 mt-0.5">
                 Clique para carregar fotos corporais (Frente, Costas, Perfil). Imagens são comprimidas automaticamente no navegador.
               </p>
             </div>
@@ -1439,7 +1520,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                     <select
                       value={photo.label}
                       onChange={(e) => handleChangePhotoLabel(photo.id, e.target.value)}
-                      className="w-full text-[10px] font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-md py-1 px-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                      className="w-full text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-md py-1 px-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
                     >
                       <option value="Frente">Frente</option>
                       <option value="Costas">Costas</option>
@@ -1458,7 +1539,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
         <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-3.5">
           <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
             <HeartPulse className="w-4 h-4 text-sky-600" />
-            <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-wider">
+            <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">
               5. Hábitos, Queixas & Estratégia Nutricional
             </h2>
           </div>
@@ -1494,7 +1575,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">L/dia</span>
               </div>
               {recommendedWaterMl && recommendedWaterMl > 0 && (
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-bold text-sky-800 bg-sky-50 border border-sky-200/80 px-2.5 py-1 rounded-lg">
+                <div className="mt-1.5 flex items-center gap-1.5 text-[12px] font-bold text-sky-800 bg-sky-50 border border-sky-200/80 px-2.5 py-1 rounded-lg">
                   <Droplets className="w-3.5 h-3.5 text-sky-500 shrink-0" />
                   <span>
                     Recomendado: {recommendedWaterMl.toLocaleString('pt-BR')} ml/dia ({(recommendedWaterMl / 1000).toFixed(1).replace('.', ',')} L)
@@ -1524,17 +1605,17 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                   type="button"
                   onClick={() => {
                     setCalorieMode('ai');
-                    setFormData((p) => ({ ...p, calorias: String(calculatedAiCalories) }));
+                    setFormData((p) => ({ ...p, calorias: calculatedAiCalories ? String(calculatedAiCalories) : '' }));
                   }}
-                  className={`flex-1 py-1.5 px-2 rounded-lg font-bold transition flex items-center justify-center gap-1 cursor-pointer text-[11px] ${
+                  className={`flex-1 py-1.5 px-2 rounded-lg font-bold transition flex items-center justify-center gap-1 cursor-pointer text-[12px] ${
                     calorieMode === 'ai'
                       ? 'bg-white text-emerald-700 shadow-2xs border border-emerald-200/60'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                   title="Cálculo automático baseado no gasto metabólico/antropometria"
                 >
-                  <Sparkles className="w-3 h-3 text-emerald-600 shrink-0" />
-                  <span>IA: {calculatedAiCalories} kcal</span>
+                  <Lightbulb className="w-3 h-3 text-emerald-600 shrink-0" />
+                  <span>{calculatedAiCalories ? `IA: ${calculatedAiCalories} kcal` : 'IA: preencha sexo, idade, peso e altura'}</span>
                 </button>
 
                 <button
@@ -1545,7 +1626,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                       setFormData((p) => ({ ...p, calorias: '1800' }));
                     }
                   }}
-                  className={`flex-1 py-1.5 px-2 rounded-lg font-bold transition flex items-center justify-center gap-1 cursor-pointer text-[11px] ${
+                  className={`flex-1 py-1.5 px-2 rounded-lg font-bold transition flex items-center justify-center gap-1 cursor-pointer text-[12px] ${
                     calorieMode === 'preset'
                       ? 'bg-white text-emerald-700 shadow-2xs border border-emerald-200/60'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1559,9 +1640,9 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                   type="button"
                   onClick={() => {
                     setCalorieMode('custom');
-                    setCustomCalorie(formData.calorias.replace(/\D/g, '') || String(calculatedAiCalories));
+                    setCustomCalorie(formData.calorias.replace(/\D/g, '') || (calculatedAiCalories ? String(calculatedAiCalories) : ''));
                   }}
-                  className={`flex-1 py-1.5 px-2 rounded-lg font-bold transition flex items-center justify-center gap-1 cursor-pointer text-[11px] ${
+                  className={`flex-1 py-1.5 px-2 rounded-lg font-bold transition flex items-center justify-center gap-1 cursor-pointer text-[12px] ${
                     calorieMode === 'custom'
                       ? 'bg-white text-emerald-700 shadow-2xs border border-emerald-200/60'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1579,7 +1660,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                       key={cal}
                       type="button"
                       onClick={() => setFormData((p) => ({ ...p, calorias: cal }))}
-                      className={`py-1.5 px-1 rounded-lg text-xs font-black transition border cursor-pointer ${
+                      className={`py-1.5 px-1 rounded-lg text-xs font-semibold transition border cursor-pointer ${
                         formData.calorias === cal
                           ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs scale-[1.02]'
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -1682,7 +1763,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="w-full sm:w-auto px-8 py-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-extrabold text-sm shadow-md shadow-emerald-600/25 disabled:opacity-50 flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer"
+            className="w-full sm:w-auto px-8 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md disabled:opacity-50 flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer"
           >
             {loading ? (
               <>

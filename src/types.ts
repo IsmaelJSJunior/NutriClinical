@@ -1,8 +1,11 @@
 export interface PatientPhoto {
   id: string;
   label: 'Frente' | 'Costas' | 'Perfil Direito' | 'Perfil Esquerdo' | 'Livre' | string;
+  /** Endereço da imagem para exibir na tela (link temporário ou imagem recém-escolhida). */
   dataUrl: string;
   date: string;
+  /** Caminho do arquivo no Supabase Storage (o que fica salvo no banco). */
+  path?: string;
 }
 
 export interface PatientFormData {
@@ -11,6 +14,7 @@ export interface PatientFormData {
   sexo?: 'M' | 'F' | string;
   telefone: string;
   email: string;
+  /** Usada só no formulário para criar/trocar a senha do portal. Nunca é salva no banco. */
   senha?: string;
   peso: string;
   altura: string;
@@ -86,17 +90,14 @@ export interface ChatMessage {
   sender: 'nutri' | 'patient' | 'system';
   text: string;
   imageUrl?: string | null;
+  /** Caminho da imagem no Supabase Storage. */
+  imagePath?: string | null;
   timestamp: string;
   read?: boolean;
 }
 
-export type AppointmentCategory =
-  | 'Santa Casa'
-  | 'Visita Particular'
-  | 'Lazer / Pessoal'
-  | 'Compromisso Diverso'
-  | 'Outro / Personalizado'
-  | string;
+/** Tipo do compromisso (veja src/lib/agendaCategories.ts). */
+export type AppointmentCategory = string;
 
 export interface Appointment {
   id: string;
@@ -116,7 +117,8 @@ export interface RecipeItem {
   nutricao: string;
 }
 
-export type UserRole = 'guest' | 'nutri' | 'patient';
+/** nutri = profissional de saúde; admin = dono da plataforma (painel de administração). */
+export type UserRole = 'guest' | 'nutri' | 'patient' | 'admin';
 
 export type AppView =
   | 'dashboard'

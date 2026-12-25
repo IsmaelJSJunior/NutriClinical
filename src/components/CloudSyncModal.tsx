@@ -19,7 +19,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { SyncStatus, SyncLogEntry, dataStore } from '../services/storage';
-import { useSyncLogs } from '../hooks/useFirestoreData';
+import { useSyncLogs } from '../hooks/useData';
 
 interface CloudSyncModalProps {
   isOpen: boolean;
@@ -168,7 +168,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     } catch (e: any) {
       setTestResult({
         success: false,
-        message: e?.message || 'Falha ao testar conexão com o Firestore.',
+        message: e?.message || 'Falha ao testar conexão com o Supabase.',
       });
     } finally {
       setTesting(false);
@@ -225,7 +225,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               Status de Salvamento na Nuvem
             </h3>
             <p className="text-xs text-slate-500 font-medium">
-              Firebase Firestore • Conexão em Tempo Real
+              Supabase • Conexão em Tempo Real
             </p>
           </div>
         </div>
@@ -275,7 +275,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       : 'Sincronização Inativa / Erro de Conexão'}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${
                       isSavedSuccess
                         ? 'bg-emerald-200/80 text-emerald-900'
                         : isSaving
@@ -289,7 +289,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
                 <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
                   {isSavedSuccess &&
-                    'Todos os prontuários, agendamentos, mensagens e receitas estão salvos com segurança no Firebase Firestore e sincronizados em tempo real.'}
+                    'Todos os prontuários, agendamentos, mensagens e receitas estão salvos com segurança no Supabase e sincronizados em tempo real.'}
                   {isSaving &&
                     'Gravando alterações nos servidores em nuvem. As atualizações serão confirmadas imediatamente.'}
                   {isError &&
@@ -349,32 +349,32 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                             <span className="text-xs font-semibold text-slate-800 truncate">
                               {log.action}
                             </span>
-                            <span className="hidden sm:inline text-[10px] font-medium px-1.5 py-0.2 rounded bg-slate-100 text-slate-500">
+                            <span className="hidden sm:inline text-[11px] font-medium px-1.5 py-0.2 rounded bg-slate-100 text-slate-500">
                               {info.badge}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-500 truncate max-w-[220px] sm:max-w-xs mt-0.5">
+                          <p className="text-[12px] text-slate-500 truncate max-w-[220px] sm:max-w-xs mt-0.5">
                             {log.description}
                           </p>
                         </div>
                       </div>
 
                       <div className="text-right shrink-0 flex flex-col items-end gap-1">
-                        <span className="text-[10px] text-slate-400 font-medium">
+                        <span className="text-[11px] text-slate-400 font-medium">
                           {formatLogTime(log.timestamp)}
                         </span>
                         {log.status === 'success' ? (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
                             <Check className="w-2.5 h-2.5 text-emerald-600" />
                             Salvo
                           </span>
                         ) : log.status === 'syncing' ? (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
                             <RefreshCw className="w-2.5 h-2.5 text-amber-600 animate-spin" />
                             Gravando
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-full">
                             Erro
                           </span>
                         )}
@@ -426,7 +426,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
           <button
             onClick={handleClose}
-            className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm shadow-emerald-600/20 transition active:scale-95 cursor-pointer"
+            className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition active:scale-95 cursor-pointer"
           >
             Entendido
           </button>

@@ -110,7 +110,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h4 className="text-xs font-bold text-slate-800 group-hover:text-emerald-700 transition-colors">
                   Exportar Backup (JSON)
                 </h4>
-                <p className="text-[10px] text-slate-500 font-medium">
+                <p className="text-[11px] text-slate-500 font-medium">
                   Salvar cópia completa local
                 </p>
               </div>
@@ -133,7 +133,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <h4 className="text-xs font-bold text-slate-800 group-hover:text-sky-700 transition-colors">
                   Importar Backup (Restaurar)
                 </h4>
-                <p className="text-[10px] text-slate-500 font-medium">
+                <p className="text-[11px] text-slate-500 font-medium">
                   Carregar arquivo de dados
                 </p>
               </div>
@@ -142,7 +142,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-slate-400 font-medium">
+        <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[12px] text-slate-400 font-medium">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span>NutriClinical Security Engine • Criptografia local</span>
         </div>

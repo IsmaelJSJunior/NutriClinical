@@ -17,9 +17,11 @@ import {
   Camera,
 } from 'lucide-react';
 import { ReportRecord } from '../types';
-import { copyToClipboard, calculateIMC } from '../lib/utils';
+import { copyToClipboard, calculateIMC, formatDateBR } from '../lib/utils';
 import { BlockCopyButton } from './BlockCopyButton';
 import { exportClinicalReportPDF } from '../services/pdfExport';
+import { professionalName, professionalSignature } from '../services/auth';
+import { passwordLabel } from '../lib/sessionSecrets';
 
 interface PatientFullReportModalProps {
   report: ReportRecord | null;
@@ -89,7 +91,7 @@ export const PatientFullReportModal: React.FC<PatientFullReportModalProps> = ({
 🎯 *Objetivo:* ${formData.objetivo}
 📅 *Data:* ${new Date(report.date).toLocaleDateString('pt-BR')}
 🔑 *Código de Acesso:* ${report.patientCode}
-🔒 *Senha de Acesso:* ${formData.senha || 'Não cadastrada'}
+🔒 *Senha de Acesso:* ${passwordLabel(report.patientCode)}
 
 ═════════════════════════════
 🥗 *PLANO ALIMENTAR:*
@@ -108,7 +110,7 @@ ${supplementsText}
 ${deficienciasText}
 
 ═════════════════════════════
-_NutriClinical • Dra. Maria Eduarda_`;
+_NutriClinical • ${professionalName()}_`;
 
     const success = await copyToClipboard(fullText);
     if (success) {
@@ -131,23 +133,21 @@ _NutriClinical • Dra. Maria Eduarda_`;
         }`}
       >
         {/* Header Bar - Fixed and Sticky at Top */}
-        <div className="p-4 sm:p-5 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-between shrink-0 sticky top-0 z-20 shadow-xs">
+        <div className="p-4 sm:p-5 bg-slate-900 text-white flex items-center justify-between shrink-0 sticky top-0 z-20 shadow-xs">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden border border-emerald-500/40 shrink-0 shadow-xs">
-              <img src="/logo.png" alt="NutriClinical Logo" className="w-full h-full object-cover rounded-full" />
+              <img src="/brand/logo-256.webp" alt="NutriClinical Logo" className="w-full h-full object-cover rounded-full" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-black text-white truncate max-w-[180px] sm:max-w-xs">
+                <h3 className="text-sm sm:text-base font-semibold text-white truncate max-w-[180px] sm:max-w-xs">
                   Ficha Clínica • {formData.nome}
                 </h3>
-                <span className="text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded flex items-center gap-1.5">
+                <span className="text-[11px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded flex items-center gap-1.5">
                   <span>{report.patientCode}</span>
-                  <span className="text-emerald-500/40">|</span>
-                  <span>Senha: {formData.senha || '••••••'}</span>
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium">
+              <p className="text-[12px] text-slate-400 font-medium">
                 Consulta emitida em {new Date(report.date).toLocaleDateString('pt-BR')}
               </p>
             </div>
@@ -204,31 +204,31 @@ _NutriClinical • Dra. Maria Eduarda_`;
           {/* Quick Metrics Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
+              <span className="text-[11px] uppercase font-bold text-slate-400 block">
                 Peso / Altura
               </span>
-              <span className="text-sm font-extrabold text-slate-800">
+              <span className="text-sm font-semibold text-slate-800">
                 {formData.peso} kg • {formData.altura} cm
               </span>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
+              <span className="text-[11px] uppercase font-bold text-slate-400 block">
                 IMC Instantâneo
               </span>
-              <span className={`text-sm font-extrabold ${imc.colorClass}`}>
+              <span className={`text-sm font-semibold ${imc.colorClass}`}>
                 {imc.value} ({imc.classification})
               </span>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
+              <span className="text-[11px] uppercase font-bold text-slate-400 block">
                 Objetivo Clínico
               </span>
-              <span className="text-sm font-extrabold text-emerald-600 truncate block">
+              <span className="text-sm font-semibold text-emerald-600 truncate block">
                 {formData.objetivo}
               </span>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
+              <span className="text-[11px] uppercase font-bold text-slate-400 block">
                 Estratégia / Meta
               </span>
               <span className="text-sm font-bold text-slate-800">
@@ -244,7 +244,7 @@ _NutriClinical • Dra. Maria Eduarda_`;
                 <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
                   <Utensils className="w-3.5 h-3.5" />
                 </div>
-                <h4 className="text-sm font-extrabold text-slate-900">
+                <h4 className="text-sm font-semibold text-slate-900">
                   Plano Alimentar Prescrito
                 </h4>
               </div>
@@ -263,7 +263,7 @@ _NutriClinical • Dra. Maria Eduarda_`;
                 <div className="w-7 h-7 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center">
                   <Dumbbell className="w-3.5 h-3.5" />
                 </div>
-                <h4 className="text-sm font-extrabold text-slate-900">
+                <h4 className="text-sm font-semibold text-slate-900">
                   Prescrição de Treino & Movimento
                 </h4>
               </div>
@@ -284,7 +284,7 @@ _NutriClinical • Dra. Maria Eduarda_`;
                   <div className="w-7 h-7 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center">
                     <Pill className="w-3.5 h-3.5" />
                   </div>
-                  <h4 className="text-sm font-extrabold text-slate-900">
+                  <h4 className="text-sm font-semibold text-slate-900">
                     Suplementação & Fitoterapia
                   </h4>
                 </div>
@@ -303,7 +303,7 @@ _NutriClinical • Dra. Maria Eduarda_`;
                   <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
                     <Activity className="w-3.5 h-3.5" />
                   </div>
-                  <h4 className="text-sm font-extrabold text-slate-900">
+                  <h4 className="text-sm font-semibold text-slate-900">
                     Rastreamento Clínico & Queixas
                   </h4>
                 </div>
@@ -324,7 +324,7 @@ _NutriClinical • Dra. Maria Eduarda_`;
                   <div className="w-7 h-7 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center">
                     <Camera className="w-3.5 h-3.5" />
                   </div>
-                  <h4 className="text-sm font-extrabold text-slate-900">
+                  <h4 className="text-sm font-semibold text-slate-900">
                     Fotos de Evolução Visual do Paciente
                   </h4>
                 </div>
@@ -340,11 +340,11 @@ _NutriClinical • Dra. Maria Eduarda_`;
                       <img src={photo.dataUrl} alt={photo.label} className="w-full h-full object-cover" />
                     </div>
                     <div className="p-1.5 bg-white text-center space-y-0.5">
-                      <span className="text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1 rounded block truncate">
+                      <span className="text-[12px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1 rounded block truncate">
                         {photo.label}
                       </span>
-                      <span className="text-[9px] text-slate-400 font-semibold block">
-                        {new Date(photo.date).toLocaleDateString('pt-BR')}
+                      <span className="text-[12px] text-slate-400 font-semibold block">
+                        {formatDateBR(photo.date)}
                       </span>
                     </div>
                   </div>
@@ -357,9 +357,9 @@ _NutriClinical • Dra. Maria Eduarda_`;
         {/* Footer */}
         <div className="p-3.5 sm:p-4 bg-white border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 shrink-0">
           <span className="font-semibold">
-            NutriClinical • Dra. Maria Eduarda
+            NutriClinical • {professionalName()}
           </span>
-          <span className="text-[11px] font-mono text-slate-400">
+          <span className="text-[12px] font-mono text-slate-400">
             Prontuário {report.patientCode}
           </span>
         </div>

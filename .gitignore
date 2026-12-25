@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Arquivos temporários da ferramenta do Supabase
+supabase/.temp/

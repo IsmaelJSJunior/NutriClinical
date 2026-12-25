@@ -11,61 +11,25 @@ import {
   Tag,
   AlignLeft,
   CheckCircle2,
-  Sparkles,
+  Lightbulb,
 } from 'lucide-react';
 import { Appointment, AppointmentCategory } from '../types';
 import { dataStore } from '../services/storage';
 import { CustomDatePicker } from './CustomDatePicker';
 import { CustomHourPicker } from './CustomHourPicker';
 import { ConfirmModal } from './ConfirmModal';
+import { AGENDA_CATEGORIES, CUSTOM_CATEGORY, DEFAULT_CATEGORY, getCategoryStyle, isStandardCategory } from '../lib/agendaCategories';
+import { localDateISO } from '../lib/utils';
 
 interface AgendaViewProps {
   agenda: Appointment[];
   onBack: () => void;
 }
 
-interface CategoryConfig {
-  name: string;
-  colorClass: string;
-  bgClass: string;
-  borderClass: string;
-}
-
-const CATEGORIES: CategoryConfig[] = [
-  {
-    name: 'Santa Casa',
-    colorClass: 'text-sky-700',
-    bgClass: 'bg-sky-50',
-    borderClass: 'border-sky-200',
-  },
-  {
-    name: 'Visita Particular',
-    colorClass: 'text-emerald-700',
-    bgClass: 'bg-emerald-50',
-    borderClass: 'border-emerald-200',
-  },
-  {
-    name: 'Lazer / Pessoal',
-    colorClass: 'text-purple-700',
-    bgClass: 'bg-purple-50',
-    borderClass: 'border-purple-200',
-  },
-  {
-    name: 'Compromisso Diverso',
-    colorClass: 'text-amber-700',
-    bgClass: 'bg-amber-50',
-    borderClass: 'border-amber-200',
-  },
-  {
-    name: 'Outro / Personalizado',
-    colorClass: 'text-indigo-700',
-    bgClass: 'bg-indigo-50',
-    borderClass: 'border-indigo-200',
-  },
-];
+const CATEGORIES = AGENDA_CATEGORIES;
 
 export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = localDateISO();
   const [selectedDate, setSelectedDate] = useState(todayStr);
 
   // Accordion state (starts collapsed by default)
@@ -76,7 +40,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
   const [title, setTitle] = useState('');
   const [time, setTime] = useState('10:00');
   const [date, setDate] = useState(todayStr);
-  const [selectedCategory, setSelectedCategory] = useState<string>('Santa Casa');
+  const [selectedCategory, setSelectedCategory] = useState<string>(DEFAULT_CATEGORY);
   const [customCategoryText, setCustomCategoryText] = useState('');
   const [notes, setNotes] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
@@ -86,7 +50,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
     .filter((a) => a.date === selectedDate)
     .sort((a, b) => a.time.localeCompare(b.time));
 
-  const effectiveCategory = selectedCategory === 'Outro / Personalizado'
+  const effectiveCategory = selectedCategory === CUSTOM_CATEGORY
     ? (customCategoryText.trim() || 'Personalizado')
     : selectedCategory;
 
@@ -94,21 +58,27 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
     e.preventDefault();
     if (!time || !date) return;
 
-    await dataStore.saveAppointment({
-      id: isEditingId || undefined,
-      title: title || effectiveCategory,
-      time,
-      date,
-      type: effectiveCategory,
-      notes,
-    });
+    try {
+      await dataStore.saveAppointment({
+        id: isEditingId || undefined,
+        title: title || effectiveCategory,
+        time,
+        date,
+        type: effectiveCategory,
+        notes,
+      });
+    } catch (err: any) {
+      setFeedbackMsg(err?.message || 'Não foi possível salvar o agendamento.');
+      setTimeout(() => setFeedbackMsg(null), 4000);
+      return;
+    }
 
     setFeedbackMsg(isEditingId ? 'Agendamento atualizado com sucesso!' : 'Novo agendamento salvo com sucesso!');
     setIsEditingId(null);
     setTitle('');
     setNotes('');
     setCustomCategoryText('');
-    setSelectedCategory('Santa Casa');
+    setSelectedCategory(DEFAULT_CATEGORY);
     setIsFormExpanded(false);
     setTimeout(() => setFeedbackMsg(null), 3000);
   };
@@ -119,12 +89,12 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
     setTime(app.time);
     setDate(app.date);
 
-    const standardMatch = CATEGORIES.find((c) => c.name === app.type);
-    if (standardMatch) {
-      setSelectedCategory(app.type);
+    const mapped = getCategoryStyle(app.type).name;
+    if (isStandardCategory(mapped)) {
+      setSelectedCategory(mapped);
       setCustomCategoryText('');
     } else {
-      setSelectedCategory('Outro / Personalizado');
+      setSelectedCategory(CUSTOM_CATEGORY);
       setCustomCategoryText(app.type);
     }
 
@@ -136,15 +106,21 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
   const handleDuplicate = async (app: Appointment) => {
     const nextDate = new Date(app.date + 'T12:00:00');
     nextDate.setDate(nextDate.getDate() + 7); // +7 days
-    const nextDateIso = nextDate.toISOString().split('T')[0];
+    const nextDateIso = localDateISO(nextDate);
 
-    await dataStore.saveAppointment({
-      title: `${app.title} (Cópia)`,
-      time: app.time,
-      date: nextDateIso,
-      type: app.type,
-      notes: app.notes,
-    });
+    try {
+      await dataStore.saveAppointment({
+        title: `${app.title} (Cópia)`,
+        time: app.time,
+        date: nextDateIso,
+        type: app.type,
+        notes: app.notes,
+      });
+    } catch (err: any) {
+      setFeedbackMsg(err?.message || 'Não foi possível duplicar o compromisso.');
+      setTimeout(() => setFeedbackMsg(null), 4000);
+      return;
+    }
 
     setSelectedDate(nextDateIso);
     setFeedbackMsg(`Compromisso replicado para ${new Date(nextDateIso + 'T12:00:00').toLocaleDateString('pt-BR')}!`);
@@ -157,34 +133,20 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
     setAppointmentToDelete(id);
   };
 
-  const getCategoryStyle = (typeStr: string) => {
-    if (typeStr === 'Consulta Qualisan' || typeStr === 'Santa Casa') {
-      return CATEGORIES[0];
-    }
-    return (
-      CATEGORIES.find((c) => c.name === typeStr) || {
-        name: typeStr,
-        colorClass: 'text-indigo-700',
-        bgClass: 'bg-indigo-50',
-        borderClass: 'border-indigo-200',
-      }
-    );
-  };
-
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-1 sm:pt-2 pb-10 space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-10 space-y-5">
       {/* Top Subheader with Integrated Custom Date Picker */}
-      <div className="flex items-center justify-between bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 border border-purple-100/90 shadow-2xs gap-2">
+      <div className="flex items-center justify-between pb-2 gap-2">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-purple-100/90 text-purple-700 flex items-center justify-center shadow-2xs border border-purple-200/60 shrink-0">
+          <div className="hidden">
             <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-lg font-black text-slate-900 tracking-tight truncate">
-              Agenda de Consultas
+            <h1 className="font-display text-[30px] leading-tight text-ink sm:text-[38px]">
+              Agenda
             </h1>
-            <p className="text-[10px] sm:text-xs text-slate-500 font-medium truncate">
-              Agendamentos clínicos, Santa Casa e visitas
+            <p className="mt-1 text-[14px] text-slate-500 truncate">
+              Consultas, retornos e compromissos
             </p>
           </div>
         </div>
@@ -197,7 +159,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
               setSelectedDate(todayStr);
               setDate(todayStr);
             }}
-            className="hidden sm:inline-flex text-[11px] font-bold text-purple-700 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2.5 py-2 rounded-xl border border-purple-200/80 transition cursor-pointer active:scale-95 shadow-2xs"
+            className="hidden sm:inline-flex text-[12px] font-bold text-purple-700 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2.5 py-2 rounded-xl border border-purple-200/80 transition cursor-pointer active:scale-95 shadow-2xs"
           >
             Hoje
           </button>
@@ -231,10 +193,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
                 <Plus className={`w-4 h-4 transition-transform duration-200 ${isFormExpanded ? 'rotate-45' : ''}`} />
               </div>
               <div>
-                <h3 className="font-extrabold text-slate-900 text-xs sm:text-sm">
+                <h3 className="font-semibold text-slate-900 text-xs sm:text-sm">
                   {isEditingId ? 'Editar Agendamento' : 'Novo Agendamento'}
                 </h3>
-                <p className="text-[10px] text-slate-400 font-medium">
+                <p className="text-[11px] text-slate-400 font-medium">
                   {isFormExpanded ? 'Clique para recolher o formulário' : 'Clique para expandir e cadastrar horário'}
                 </p>
               </div>
@@ -242,7 +204,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
 
             <div className="flex items-center gap-2">
               {isEditingId && (
-                <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded-full border border-amber-200">
+                <span className="text-[11px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded-full border border-amber-200">
                   Em Edição
                 </span>
               )}
@@ -271,10 +233,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
                         setTitle('');
                         setNotes('');
                         setCustomCategoryText('');
-                        setSelectedCategory('Santa Casa');
+                        setSelectedCategory(DEFAULT_CATEGORY);
                         setIsFormExpanded(false);
                       }}
-                      className="text-[11px] text-slate-400 hover:text-slate-600 font-bold cursor-pointer underline"
+                      className="text-[12px] text-slate-400 hover:text-slate-600 font-bold cursor-pointer underline"
                     >
                       Cancelar Edição
                     </button>
@@ -330,7 +292,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
                           key={cat.name}
                           type="button"
                           onClick={() => setSelectedCategory(cat.name)}
-                          className={`p-1.5 sm:p-2 rounded-xl border text-left text-[11px] font-extrabold transition cursor-pointer truncate ${
+                          className={`p-1.5 sm:p-2 rounded-xl border text-left text-[12px] font-semibold transition cursor-pointer truncate ${
                             selectedCategory === cat.name
                               ? `${cat.bgClass} ${cat.colorClass} ${cat.borderClass} ring-2 ring-purple-400/30`
                               : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -342,9 +304,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
                     </div>
 
                     {/* Campo Livre de Digitação se "Outro / Personalizado" estiver ativo */}
-                    {selectedCategory === 'Outro / Personalizado' && (
+                    {selectedCategory === CUSTOM_CATEGORY && (
                       <div className="mt-2 animate-in fade-in duration-150">
-                        <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-wider mb-1">
+                        <label className="block text-[11px] font-bold text-indigo-700 uppercase tracking-wider mb-1">
                           Nome da Categoria Personalizada
                         </label>
                         <input
@@ -381,7 +343,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
 
                   <button
                     type="submit"
-                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-extrabold text-xs sm:text-sm shadow-xs hover:shadow-md transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs sm:text-sm shadow-xs hover:shadow-md transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     <span>{isEditingId ? 'Salvar Alterações' : 'Adicionar à Agenda'}</span>
@@ -396,7 +358,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
         <div className="lg:col-span-7 bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-2xs">
           <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
             <div>
-              <h3 className="font-extrabold text-slate-900 text-sm sm:text-base">
+              <h3 className="font-semibold text-slate-900 text-sm sm:text-base">
                 Compromissos para{' '}
                 {new Date(selectedDate + 'T12:00:00').toLocaleDateString('pt-BR', {
                   weekday: 'long',
@@ -409,7 +371,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
               </p>
             </div>
 
-            <span className="text-[10px] font-mono font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-lg border border-purple-100">
+            <span className="text-[11px] font-mono font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-lg border border-purple-100">
               {new Date(selectedDate + 'T12:00:00').toLocaleDateString('pt-BR')}
             </span>
           </div>
@@ -418,7 +380,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
             <div className="py-10 text-center bg-slate-50/70 rounded-2xl border border-slate-100 text-slate-400">
               <CalendarIcon className="w-8 h-8 mx-auto mb-2 text-slate-300" />
               <p className="text-xs font-bold text-slate-600">Nenhum compromisso nesta data</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[12px] text-slate-400 mt-0.5">
                 Clique em &quot;Novo Agendamento&quot; ao lado para marcar um horário
               </p>
             </div>
@@ -434,22 +396,22 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
                   >
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="flex items-start gap-2.5">
-                        <div className="px-2.5 py-1 rounded-xl bg-slate-800 text-white font-black font-mono text-xs shrink-0 mt-0.5 shadow-2xs">
+                        <div className="px-2.5 py-1 rounded-xl bg-slate-800 text-white font-semibold font-mono text-xs shrink-0 mt-0.5 shadow-2xs">
                           {app.time}
                         </div>
 
                         <div>
                           <div className="flex items-center gap-2 mb-0.5">
                             <span
-                              className={`text-[9px] font-black px-2 py-0.2 rounded-md border bg-white/90 ${catObj.colorClass} ${catObj.borderClass}`}
+                              className={`text-[12px] font-semibold px-2 py-0.2 rounded-md border bg-white/90 ${catObj.colorClass} ${catObj.borderClass}`}
                             >
                               {app.type}
                             </span>
                           </div>
 
-                          <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm">{app.title}</h4>
+                          <h4 className="font-semibold text-slate-900 text-xs sm:text-sm">{app.title}</h4>
                           {app.notes && (
-                            <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">{app.notes}</p>
+                            <p className="text-[12px] text-slate-600 mt-0.5 leading-relaxed">{app.notes}</p>
                           )}
                         </div>
                       </div>
@@ -497,7 +459,12 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
         icon="trash"
         onConfirm={async () => {
           if (appointmentToDelete) {
-            await dataStore.deleteAppointment(appointmentToDelete);
+            try {
+              await dataStore.deleteAppointment(appointmentToDelete);
+            } catch (err: any) {
+              setFeedbackMsg(err?.message || 'Não foi possível excluir o agendamento.');
+              setTimeout(() => setFeedbackMsg(null), 4000);
+            }
             setAppointmentToDelete(null);
           }
         }}

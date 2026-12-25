@@ -1,256 +1,308 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   LogOut,
   Calendar,
-  MessageSquare,
   UtensilsCrossed,
-  FileSpreadsheet,
+  FileText,
   Users,
-  Settings,
   ArrowLeft,
-  LayoutDashboard,
+  LayoutGrid,
   Calculator,
+  ChevronDown,
+  UserRound,
+  DatabaseBackup,
+  ShieldCheck,
 } from 'lucide-react';
 import { UserRole, AppView } from '../types';
 import { SettingsModal } from './SettingsModal';
 import { CloudSyncIndicator } from './CloudSyncIndicator';
+import { Brand } from './ui/Brand';
+import { useAuth } from '../hooks/useData';
 
 interface NavbarProps {
   role?: UserRole;
-  userType?: 'guest' | 'nutri' | 'patient';
   patientCode?: string;
-  patientName?: string;
-  cloudStatus?: 'synced' | 'connecting' | 'offline';
   unreadChatCount?: number;
-  unreadCount?: number;
   currentView?: string;
-  onOpenNutriLogin?: () => void;
-  onOpenPatientLogin?: () => void;
   onNavigate: (view: AppView) => void;
   onBack?: () => void;
   onGoLobby?: () => void;
   onLogout: () => void;
   onExportBackup?: () => void;
   onImportBackup?: () => void;
+  onOpenProfile?: () => void;
 }
+
+const NAV_ITEMS: { view: AppView; label: string; short: string; icon: React.ElementType; match?: string[] }[] = [
+  { view: 'dashboard', label: 'Início', short: 'Início', icon: LayoutGrid },
+  { view: 'patients', label: 'Pacientes', short: 'Pacientes', icon: Users, match: ['patients', 'chat-hub', 'chat-room', 'report-view'] },
+  { view: 'new-form', label: 'Nova consulta', short: 'Consulta', icon: FileText },
+  { view: 'agenda', label: 'Agenda', short: 'Agenda', icon: Calendar },
+  { view: 'calculator', label: 'Calculadora', short: 'Cálculos', icon: Calculator },
+  { view: 'kitchen', label: 'Receitas', short: 'Receitas', icon: UtensilsCrossed },
+];
+
+function initials(name: string): string {
+  return (
+    name
+      .replace(/^(dra?\.?|dr\.?)\s+/i, '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase())
+      .join('') || '•'
+  );
+}
+
+/** Menu da conta (nome, perfil, backup, sair). */
+const AccountMenu: React.FC<{
+  role: UserRole;
+  onLogout: () => void;
+  onOpenProfile?: () => void;
+  onOpenBackup?: () => void;
+}> = ({ role, onLogout, onOpenProfile, onOpenBackup }) => {
+  const auth = useAuth();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+
+  const name =
+    role === 'patient'
+      ? `Paciente ${auth.patientCode || ''}`
+      : auth.professional?.displayName || auth.professional?.fullName || (role === 'admin' ? 'Administrador' : 'Profissional');
+  const subtitle =
+    role === 'patient'
+      ? auth.professional?.displayName
+        ? `Acompanhado(a) por ${auth.professional.displayName}`
+        : 'Portal do paciente'
+      : role === 'admin'
+      ? 'Administrador da plataforma'
+      : [auth.professional?.profession, auth.professional?.council].filter(Boolean).join(' · ') || 'Profissional de saúde';
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 transition hover:bg-slate-900/5"
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
+          {role === 'patient' ? (auth.patientCode || '?').slice(0, 2) : initials(name)}
+        </span>
+        <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="menu"
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute right-0 top-[calc(100%+8px)] z-50 w-72 origin-top-right overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-900/5"
+          >
+            <div className="border-b border-slate-100 px-4 py-3.5">
+              <div className="truncate text-sm font-medium text-ink">{name}</div>
+              <div className="truncate text-[12px] text-slate-500">{subtitle}</div>
+            </div>
+            <div className="p-1.5">
+              {role === 'nutri' && onOpenProfile && (
+                <MenuItem icon={UserRound} onClick={() => { setOpen(false); onOpenProfile(); }}>Meu perfil</MenuItem>
+              )}
+              {role === 'admin' && onOpenProfile && (
+                <MenuItem icon={UserRound} onClick={() => { setOpen(false); onOpenProfile(); }}>Meus dados</MenuItem>
+              )}
+              {role === 'nutri' && onOpenBackup && (
+                <MenuItem icon={DatabaseBackup} onClick={() => { setOpen(false); onOpenBackup(); }}>Backup dos dados</MenuItem>
+              )}
+              <MenuItem icon={LogOut} danger onClick={() => { setOpen(false); onLogout(); }}>Sair</MenuItem>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+const MenuItem: React.FC<{ icon: React.ElementType; onClick: () => void; danger?: boolean; children: React.ReactNode }> = ({
+  icon: Icon,
+  onClick,
+  danger,
+  children,
+}) => (
+  <button
+    role="menuitem"
+    onClick={onClick}
+    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
+      danger ? 'text-rose-700 hover:bg-rose-50' : 'text-slate-700 hover:bg-slate-50'
+    }`}
+  >
+    <Icon className="h-4 w-4 opacity-70" />
+    {children}
+  </button>
+);
 
 export const Navbar: React.FC<NavbarProps> = ({
   role = 'guest',
-  userType,
   unreadChatCount = 0,
-  unreadCount = 0,
   currentView = 'dashboard',
-  onOpenNutriLogin,
-  onOpenPatientLogin,
   onNavigate,
   onBack,
-  onGoLobby,
   onLogout,
   onExportBackup,
   onImportBackup,
+  onOpenProfile,
 }) => {
   const [showSettings, setShowSettings] = useState(false);
-  const activeRole = userType || role;
-  const activeUnread = unreadChatCount || unreadCount;
+  const [scrolled, setScrolled] = useState(false);
 
-  // Guest Header
-  if (activeRole === 'guest') {
-    return (
-      <header className="sticky top-0 z-40 bg-white/60 dark:bg-slate-900/60 backdrop-blur-md border-b border-slate-200/50 dark:border-slate-800/50 shadow-2xs print:hidden h-11 sm:h-12 flex items-center w-full overflow-x-hidden">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 w-full flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 group cursor-default">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden flex items-center justify-center shrink-0 bg-white border border-emerald-500/20 shadow-xs transition-transform duration-300 hover:scale-105 group-hover:scale-105 group-hover:drop-shadow-[0_0_8px_rgba(16,185,129,0.4)]">
-              <img src="/logo.png" alt="NutriClinical Logo" className="w-full h-full object-cover rounded-full" />
-            </div>
-            <div className="font-extrabold text-base sm:text-lg text-slate-800 tracking-tight whitespace-nowrap transition-all duration-300 hover:brightness-110 group-hover:brightness-110">
-              Nutri<span className="text-emerald-500">Clinical</span>
-            </div>
-          </div>
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            <CloudSyncIndicator className="inline-flex" />
-            {onOpenPatientLogin && (
-              <button
-                onClick={onOpenPatientLogin}
-                className="px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold text-white bg-sky-500 hover:bg-sky-600 shadow-sm shadow-sky-500/20 transition whitespace-nowrap active:scale-95 cursor-pointer"
-              >
-                Sou Paciente
-              </button>
-            )}
+  // Visitantes usam a barra própria da landing page
+  if (role === 'guest') return null;
 
-            {onOpenNutriLogin && (
-              <button
-                onClick={onOpenNutriLogin}
-                className="px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm shadow-emerald-600/20 transition whitespace-nowrap active:scale-95 cursor-pointer"
-              >
-                Acesso Nutricionista
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
-    );
-  }
+  const isActive = (item: (typeof NAV_ITEMS)[number]) =>
+    item.match ? item.match.includes(currentView) : currentView === item.view;
 
-  // Authenticated Nutri / Patient Header
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/60 dark:bg-slate-900/60 backdrop-blur-md border-b border-slate-200/50 dark:border-slate-800/50 shadow-2xs print:hidden h-11 sm:h-12 flex items-center w-full overflow-x-hidden">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 w-full flex items-center justify-between gap-2">
-          {/* Brand, Back Button & Home (Strict Left-to-Right Sequence) */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0 mr-auto min-w-0">
-            {/* 1. Logo NutriClinical */}
+      <header
+        className={`sticky top-0 z-40 w-full transition-[background-color,box-shadow,backdrop-filter] duration-300 print:hidden ${
+          scrolled ? 'bg-cream/80 shadow-[0_1px_0_rgb(27_42_39/0.06)] backdrop-blur-xl' : 'bg-cream/0'
+        }`}
+      >
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
+            {role === 'nutri' && currentView !== 'dashboard' && (
+              <button
+                onClick={onBack || (() => onNavigate('dashboard'))}
+                className="-ml-2 rounded-full p-2 text-slate-600 transition hover:bg-slate-900/5 hover:text-ink lg:hidden"
+                aria-label="Voltar"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+            )}
             <button
-              onClick={() => onNavigate(activeRole === 'nutri' ? 'dashboard' : 'patient-portal')}
-              className="flex items-center gap-2 sm:gap-2.5 text-left group cursor-pointer shrink-0"
-              title="Ir para tela inicial"
+              onClick={() => onNavigate(role === 'patient' ? 'patient-portal' : 'dashboard')}
+              className="shrink-0 rounded-lg"
+              aria-label="Ir para o início"
             >
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden flex items-center justify-center shrink-0 bg-white border border-emerald-500/20 shadow-xs transition-transform duration-300 hover:scale-105 group-hover:scale-105 group-hover:drop-shadow-[0_0_8px_rgba(16,185,129,0.4)]">
-                <img src="/logo.png" alt="NutriClinical Logo" className="w-full h-full object-cover rounded-full" />
-              </div>
-              <div className="font-extrabold text-base sm:text-lg text-slate-800 tracking-tight whitespace-nowrap transition-all duration-300 hover:brightness-110 group-hover:brightness-110">
-                Nutri<span className="text-emerald-500">Clinical</span>
-              </div>
+              <Brand size="sm" />
             </button>
-
-            {/* 2. Botão Voltar (Seta) ➔ 3. Botão Início / Lobby (Home) */}
-            {activeRole === 'nutri' && currentView !== 'dashboard' && (
-              <div className="flex items-center gap-1 bg-slate-100/90 p-0.5 sm:p-1 rounded-2xl border border-slate-200/80 shadow-2xs shrink-0">
-                {/* 2. Botão Voltar */}
-                <button
-                  onClick={onBack || (() => onNavigate('dashboard'))}
-                  className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200/60 shadow-2xs transition active:scale-95 cursor-pointer group"
-                  title="Voltar à tela anterior"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5 text-slate-600 group-hover:-translate-x-0.5 transition-transform" />
-                  <span className="hidden md:inline">Voltar</span>
-                </button>
-
-                {/* 3. Botão Início / Lobby (Oculto em telas grandes/desktop onde o menu de navegação superior já exibe o Lobby) */}
-                <button
-                  onClick={onGoLobby || (() => onNavigate('dashboard'))}
-                  className="flex lg:hidden items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200/60 shadow-2xs transition active:scale-95 cursor-pointer group"
-                  title="Ir para o Lobby Principal"
-                >
-                  <LayoutDashboard className="w-3.5 h-3.5 text-emerald-600 group-hover:scale-105 transition-transform" />
-                  <span className="hidden md:inline">Lobby</span>
-                </button>
-              </div>
+            {role === 'admin' && (
+              <span className="ml-1 hidden items-center gap-1.5 rounded-full bg-copper-100 px-2.5 py-1 text-[12px] font-medium text-copper-800 sm:inline-flex">
+                <ShieldCheck className="h-3.5 w-3.5" /> Administrador
+              </span>
             )}
           </div>
 
-          {/* Action Controls & Badges */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Shortcut buttons if in Nutri mode (Desktop) */}
-            {activeRole === 'nutri' && (
-              <div className="hidden lg:flex items-center gap-1 bg-slate-100/70 backdrop-blur-md p-1 rounded-2xl border border-slate-200/70">
-                <button
-                  onClick={() => onNavigate('dashboard')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                    currentView === 'dashboard'
-                      ? 'bg-white text-emerald-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                  }`}
-                >
-                  <LayoutDashboard className="w-3.5 h-3.5 text-emerald-600" />
-                  Lobby
-                </button>
-
-                <button
-                  onClick={() => onNavigate('new-form')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                    currentView === 'new-form'
-                      ? 'bg-white text-emerald-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                  }`}
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                  Ficha Clínica
-                </button>
-
-                <button
-                  onClick={() => onNavigate('patients')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 relative ${
-                    currentView === 'patients' || currentView === 'chat-hub' || currentView === 'chat-room'
-                      ? 'bg-white text-sky-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                  }`}
-                >
-                  <Users className="w-3.5 h-3.5 text-sky-600" />
-                  Pacientes
-                  {activeUnread > 0 && (
-                    <span className="bg-rose-500 text-white text-[10px] px-1.5 py-0.2 rounded-full font-black animate-pulse">
-                      {activeUnread}
+          {/* Navegação principal do profissional (computador) */}
+          {role === 'nutri' && (
+            <nav className="mx-auto hidden items-center gap-0.5 lg:flex" aria-label="Navegação principal">
+              {NAV_ITEMS.map((item) => {
+                const active = isActive(item);
+                return (
+                  <button
+                    key={item.view}
+                    onClick={() => onNavigate(item.view)}
+                    className={`relative rounded-full px-3.5 py-2 text-[13.5px] font-medium transition-colors ${
+                      active ? 'text-ink' : 'text-slate-500 hover:text-ink'
+                    }`}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="nav-pill"
+                        className="absolute inset-0 rounded-full bg-white shadow-sm ring-1 ring-slate-900/5"
+                        transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+                      />
+                    )}
+                    <span className="relative flex items-center gap-1.5">
+                      {item.label}
+                      {item.view === 'patients' && unreadChatCount > 0 && (
+                        <span className="tabular flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-copper-600 px-1 text-[11px] font-semibold text-white">
+                          {unreadChatCount}
+                        </span>
+                      )}
                     </span>
-                  )}
-                </button>
+                  </button>
+                );
+              })}
+            </nav>
+          )}
 
-                <button
-                  onClick={() => onNavigate('agenda')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                    currentView === 'agenda'
-                      ? 'bg-white text-indigo-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                  }`}
-                >
-                  <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-                  Agenda
-                </button>
-
-                <button
-                  onClick={() => onNavigate('kitchen')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                    currentView === 'kitchen'
-                      ? 'bg-white text-amber-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                  }`}
-                >
-                  <UtensilsCrossed className="w-3.5 h-3.5 text-amber-600" />
-                  Receitas
-                </button>
-
-                <button
-                  onClick={() => onNavigate('calculator')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                    currentView === 'calculator'
-                      ? 'bg-white text-teal-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                  }`}
-                >
-                  <Calculator className="w-3.5 h-3.5 text-teal-600" />
-                  Calculadora
-                </button>
-              </div>
-            )}
-
-            {/* Indicador de Sincronização em Tempo Real (Firestore) */}
-            <CloudSyncIndicator className="mr-1" />
-
-            {/* Logout / Sair (positioned to the LEFT of Settings) */}
-            <button
-              onClick={onLogout}
-              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/80 transition active:scale-95 cursor-pointer shadow-2xs"
-              title="Encerrar Sessão"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sair</span>
-            </button>
-
-            {/* Settings (positioned to the RIGHT of Logout) */}
-            {activeRole === 'nutri' && (
-              <button
-                onClick={() => setShowSettings(true)}
-                className="p-1.5 sm:p-2 bg-white rounded-xl shadow-2xs border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition active:scale-95 cursor-pointer"
-                title="Configurações e Backup"
-              >
-                <Settings className="w-4 h-4 text-slate-600" />
-              </button>
-            )}
+          <div className="ml-auto flex items-center gap-1.5">
+            {role !== 'admin' && <CloudSyncIndicator />}
+            <AccountMenu
+              role={role}
+              onLogout={onLogout}
+              onOpenProfile={onOpenProfile}
+              onOpenBackup={() => setShowSettings(true)}
+            />
           </div>
         </div>
       </header>
 
-      {/* Settings & Backup Modal */}
+      {/* Navegação inferior no celular/tablet (profissional) */}
+      {role === 'nutri' && (
+        <nav
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-900/5 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden print:hidden"
+          aria-label="Navegação principal"
+        >
+          <div className="mx-auto grid max-w-xl grid-cols-6">
+            {NAV_ITEMS.map((item) => {
+              const active = isActive(item);
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.view}
+                  onClick={() => onNavigate(item.view)}
+                  className={`relative flex flex-col items-center gap-1 py-2.5 text-[10.5px] font-medium transition-colors ${
+                    active ? 'text-brand-800' : 'text-slate-500'
+                  }`}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="bottom-pill"
+                      className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-brand-700"
+                      transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+                    />
+                  )}
+                  <span className="relative">
+                    <Icon className="h-5 w-5" strokeWidth={active ? 2.2 : 1.8} />
+                    {item.view === 'patients' && unreadChatCount > 0 && (
+                      <span className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-copper-600 ring-2 ring-white" />
+                    )}
+                  </span>
+                  {item.short}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
+
       {showSettings && (
         <SettingsModal
           isOpen={showSettings}
@@ -262,4 +314,3 @@ export const Navbar: React.FC<NavbarProps> = ({
     </>
   );
 };
-

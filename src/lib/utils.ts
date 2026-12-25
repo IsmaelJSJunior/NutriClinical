@@ -1,32 +1,56 @@
 import { IMCResult } from '../types';
 
+/**
+ * Converte texto em número aceitando vírgula decimal ("70,5" -> 70.5).
+ * Retorna NaN se não for número.
+ */
+export function parseNum(value: string | number | undefined | null): number {
+  if (value === undefined || value === null) return NaN;
+  if (typeof value === 'number') return value;
+  return parseFloat(value.trim().replace(/\s/g, '').replace(',', '.'));
+}
+
+/** Altura em cm. Se for digitada em metros (ex.: "1,70"), converte para 170. */
+export function parseHeightCm(value: string | undefined | null): number {
+  const n = parseNum(value);
+  if (isNaN(n) || n <= 0) return NaN;
+  return n < 3 ? n * 100 : n;
+}
+
+/** true quando a altura parece ter sido digitada em metros. */
+export function heightLooksLikeMeters(value: string | undefined | null): boolean {
+  const n = parseNum(value);
+  return !isNaN(n) && n > 0 && n < 3;
+}
+
 export function calculateIMC(pesoStr: string, alturaStr: string): IMCResult {
   if (!pesoStr || !alturaStr) {
     return { value: '0.0', classification: 'N/A', colorClass: 'text-gray-500', numericValue: 0 };
   }
-  const weight = parseFloat(pesoStr);
-  const heightMeters = parseFloat(alturaStr) / 100;
+  const weight = parseNum(pesoStr);
+  const heightMeters = parseHeightCm(alturaStr) / 100;
   if (isNaN(weight) || isNaN(heightMeters) || heightMeters <= 0) {
     return { value: '0.0', classification: 'Inválido', colorClass: 'text-gray-500', numericValue: 0 };
   }
 
-  const imc = weight / (heightMeters * heightMeters);
+  // Arredonda para 1 casa ANTES de classificar, para a faixa bater com o número exibido
+  const imc = Math.round((weight / (heightMeters * heightMeters)) * 10) / 10;
   let classification = '';
   let colorClass = '';
 
   if (imc < 18.5) {
     classification = 'Abaixo do peso';
     colorClass = 'text-blue-600';
-  } else if (imc >= 18.5 && imc <= 24.9) {
+  } else if (imc < 25) {
     classification = 'Peso normal (Eutrofia)';
     colorClass = 'text-emerald-600';
-  } else if (imc >= 25 && imc <= 29.9) {
+  } else if (imc < 30) {
     classification = 'Sobrepeso';
     colorClass = 'text-amber-600';
-  } else if (imc >= 30 && imc <= 34.9) {
+  } else if (imc < 35) {
     classification = 'Obesidade Grau I';
     colorClass = 'text-orange-600';
-  } else if (imc >= 35 && imc <= 39.9) {
+  } else if (imc < 40) {
     classification = 'Obesidade Grau II';
     colorClass = 'text-red-600';
   } else {
@@ -42,6 +66,28 @@ export function calculateIMC(pesoStr: string, alturaStr: string): IMCResult {
   };
 }
 
+/**
+ * Data de HOJE no formato AAAA-MM-DD, no fuso do aparelho (Brasil).
+ * Não use toISOString() para isso: ele usa o horário de Londres e,
+ * depois das 21h no Brasil, já devolve o dia seguinte.
+ */
+export function localDateISO(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Formata uma data para dd/mm/aaaa. Datas sem horário ("2026-12-14") são tratadas
+ * como meio-dia local, para não aparecerem como o dia anterior no Brasil.
+ */
+export function formatDateBR(value: string): string {
+  if (!value) return '';
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00`) : new Date(value);
+  return isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR');
+}
+
 export function generatePatientCode(existingCodes: string[]): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   let result = '';
@@ -50,7 +96,7 @@ export function generatePatientCode(existingCodes: string[]): string {
 
   while (!isUnique && attempts < 100) {
     result = '';
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       result += chars.charAt(Math.floor(Math.random() * chars.length));
     }
     if (!existingCodes.includes(result)) {
@@ -146,7 +192,7 @@ export function exportBackupJSON(
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `nutriclinical_backup_${new Date().toISOString().split('T')[0]}.json`;
+  a.download = `nutriclinical_backup_${localDateISO()}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

@@ -1,26 +1,41 @@
 import { AiNutritionPlan, PatientFormData, RecipeItem } from '../types';
+import { getAccessToken } from './supabase';
+
+/** Erro vindo do servidor (ex.: 401 sem login, 429 limite atingido). Não adianta repetir. */
+class ApiError extends Error {
+  constructor(message: string, public status: number, public data: any) {
+    super(message);
+  }
+}
 
 async function fetchWithRetry(url: string, options: RequestInit, retries = 2): Promise<any> {
   const delays = [800, 1500];
-  
+
   for (let i = 0; i < retries; i++) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 35000); // 35s max timeout per attempt
 
     try {
+      // Envia o "crachá" de login para o servidor conferir quem está pedindo
+      const token = await getAccessToken();
       const response = await fetch(url, {
         ...options,
+        headers: {
+          ...(options.headers || {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         signal: controller.signal,
       });
       clearTimeout(timeoutId);
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || `Erro de rede HTTP: ${response.status}`);
+        throw new ApiError(errorData.error || `Erro de rede HTTP: ${response.status}`, response.status, errorData);
       }
       return await response.json();
     } catch (error: any) {
       clearTimeout(timeoutId);
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) throw error;
       if (i === retries - 1) {
         console.warn(`[NutriClinical AI] Falha na requisição para ${url}:`, error?.message || error);
         throw error;
@@ -30,7 +45,10 @@ async function fetchWithRetry(url: string, options: RequestInit, retries = 2): P
   }
 }
 
-export async function requestMealPlanAI(formData: PatientFormData): Promise<AiNutritionPlan> {
+/** Plano devolvido pela IA. fallback = true quando é o modelo genérico (IA indisponível). */
+export type AiPlanResult = AiNutritionPlan & { fallback?: boolean };
+
+export async function requestMealPlanAI(formData: PatientFormData): Promise<AiPlanResult> {
   // Enriched clinical payload with full anthropometric and biological variables
   const compactPayload = {
     nome: formData.nome?.trim(),
@@ -68,7 +86,7 @@ export async function requestRefinePlanAI(
   restricoes: string,
   currentPlan: AiNutritionPlan,
   instruction: string
-): Promise<AiNutritionPlan> {
+): Promise<AiPlanResult> {
   const data = await fetchWithRetry('/api/ai/refine-plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -82,12 +100,19 @@ export async function requestRefinePlanAI(
   return data;
 }
 
+export interface RecipesResult {
+  recipes: RecipeItem[];
+  fallback: boolean;
+  /** Receitas que o paciente ainda pode gerar hoje (null para o profissional). */
+  remaining: number | null;
+}
+
 export async function requestRecipesAI(
   prompt: string,
   objetivo?: string,
   restricoes?: string,
   count: number = 2
-): Promise<RecipeItem[]> {
+): Promise<RecipesResult> {
   const data = await fetchWithRetry('/api/ai/recipes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -98,7 +123,29 @@ export async function requestRecipesAI(
       count,
     }),
   });
-  return data.recipes || [];
+  return {
+    recipes: Array.isArray(data.recipes) ? data.recipes : [],
+    fallback: !!data.fallback,
+    remaining: typeof data.remaining === 'number' ? data.remaining : null,
+  };
+}
+
+/** Consulta quantas receitas o paciente ainda pode gerar hoje. */
+export async function getRecipeQuota(): Promise<{ limit: number | null; used: number; remaining: number | null }> {
+  return fetchWithRetry('/api/ai/recipes/quota', { method: 'GET' }, 1);
+}
+
+/** Cria ou atualiza a conta de acesso do paciente (senha) — só o profissional pode. */
+export async function setPatientAccess(patientCode: string, password: string): Promise<{ created: boolean }> {
+  return fetchWithRetry(
+    '/api/patients/account',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ patientCode, password }),
+    },
+    1
+  );
 }
 
 export interface ChatAiOptions {

@@ -199,7 +199,7 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
             <span className="text-xs font-bold text-slate-800">
               {fileName ? fileName : 'Clique ou arraste o arquivo de backup'}
             </span>
-            <span className="text-[10px] text-slate-400 mt-1">Formato JSON NutriClinical</span>
+            <span className="text-[11px] text-slate-400 mt-1">Formato JSON NutriClinical</span>
           </div>
         </div>
 
@@ -209,7 +209,7 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               <span>Backup íntegro e pronto para restauração:</span>
             </div>
-            <div className="grid grid-cols-2 gap-1 text-[11px] text-slate-700 font-medium">
+            <div className="grid grid-cols-2 gap-1 text-[12px] text-slate-700 font-medium">
               <div>• {parsedStats.reportsCount} prontuários</div>
               <div>• {parsedStats.agendaCount} compromissos</div>
               <div>• {parsedStats.messagesCount} mensagens</div>
@@ -237,7 +237,7 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
             type="button"
             onClick={handleImport}
             disabled={!fileContent || isLoading}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-600 to-emerald-600 text-white font-bold text-xs shadow-md hover:shadow-lg disabled:opacity-50 flex items-center gap-1.5 transition active:scale-98"
+            className="px-4 py-2 rounded-xl bg-sky-600 text-white font-bold text-xs shadow-md hover:shadow-lg disabled:opacity-50 flex items-center gap-1.5 transition active:scale-98"
           >
             {isLoading ? (
               <>

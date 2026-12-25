@@ -1,0 +1,34 @@
+import React from 'react';
+
+interface BrandProps {
+  size?: 'sm' | 'md' | 'lg';
+  /** Esconde o nome e mostra só o símbolo */
+  markOnly?: boolean;
+  tone?: 'dark' | 'light';
+  className?: string;
+}
+
+const MARK = { sm: 'h-8 w-8', md: 'h-9 w-9', lg: 'h-12 w-12' };
+const TEXT = { sm: 'text-[17px]', md: 'text-[19px]', lg: 'text-2xl' };
+
+/** Logo + nome "NutriClinical" — usado em toda a interface. */
+export const Brand: React.FC<BrandProps> = ({ size = 'md', markOnly = false, tone = 'dark', className = '' }) => (
+  <span className={`inline-flex items-center gap-2.5 ${className}`}>
+    <img
+      src={size === 'lg' ? '/brand/logo-128.webp' : '/brand/logo-64.webp'}
+      srcSet={size === 'lg' ? '/brand/logo-128.webp 1x, /brand/logo-256.webp 2x' : '/brand/logo-64.webp 1x, /brand/logo-128.webp 2x'}
+      alt={markOnly ? 'NutriClinical' : ''}
+      width={48}
+      height={48}
+      className={`${MARK[size]} shrink-0 select-none`}
+      draggable={false}
+    />
+    {!markOnly && (
+      <span
+        className={`font-display ${TEXT[size]} leading-none tracking-tight ${tone === 'light' ? 'text-white' : 'text-ink'}`}
+      >
+        Nutri<span className={tone === 'light' ? 'text-brand-200' : 'text-brand-600'}>Clinical</span>
+      </span>
+    )}
+  </span>
+);

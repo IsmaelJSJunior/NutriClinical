@@ -191,7 +191,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
           </span>
         </div>
         {value && (
-          <span className="text-[10px] font-mono font-bold text-slate-400 bg-slate-200/70 px-1.5 py-0.5 rounded shrink-0">
+          <span className="text-[11px] font-mono font-bold text-slate-400 bg-slate-200/70 px-1.5 py-0.5 rounded shrink-0">
             {new Date(value + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short' })}
           </span>
         )}
@@ -233,7 +233,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                       setShowMonthSelect(!showMonthSelect);
                       setShowYearSelect(false);
                     }}
-                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-black text-slate-800 hover:bg-slate-100 border border-slate-200/60 transition cursor-pointer"
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-slate-800 hover:bg-slate-100 border border-slate-200/60 transition cursor-pointer"
                   >
                     <span>{MONTH_NAMES[viewMonth]}</span>
                     <ChevronDown className="w-3 h-3 text-slate-400" />
@@ -272,7 +272,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                       setShowYearSelect(!showYearSelect);
                       setShowMonthSelect(false);
                     }}
-                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-black text-slate-800 hover:bg-slate-100 border border-slate-200/60 transition cursor-pointer font-mono"
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-slate-800 hover:bg-slate-100 border border-slate-200/60 transition cursor-pointer font-mono"
                   >
                     <span>{viewYear}</span>
                     <ChevronDown className="w-3 h-3 text-slate-400" />
@@ -330,7 +330,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
             {/* Weekday headers */}
             <div className="grid grid-cols-7 gap-1 text-center mb-1">
               {WEEKDAY_NAMES.map((wd) => (
-                <div key={wd} className="text-[10px] font-black uppercase text-slate-400 py-0.5">
+                <div key={wd} className="text-[11px] font-semibold uppercase text-slate-400 py-0.5">
                   {wd}
                 </div>
               ))}

@@ -130,7 +130,7 @@ export const CustomHourPicker: React.FC<CustomHourPickerProps> = ({
             {value || placeholder}
           </span>
         </div>
-        <span className="text-[10px] font-mono font-bold text-slate-400 bg-slate-200/70 px-1.5 py-0.5 rounded">
+        <span className="text-[11px] font-mono font-bold text-slate-400 bg-slate-200/70 px-1.5 py-0.5 rounded">
           {parseInt(selectedHour, 10) < 12 ? 'Manhã' : parseInt(selectedHour, 10) < 18 ? 'Tarde' : 'Noite'}
         </span>
       </button>
@@ -149,12 +149,12 @@ export const CustomHourPicker: React.FC<CustomHourPickerProps> = ({
             <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100">
               <div className="flex items-center gap-1.5">
                 <Clock className={`w-4 h-4 ${theme.iconColor}`} />
-                <h4 className="text-xs sm:text-sm font-black text-slate-800">
+                <h4 className="text-xs sm:text-sm font-semibold text-slate-800">
                   Selecionar Horário
                 </h4>
               </div>
               <div className="flex items-center gap-2">
-                <div className="font-mono font-black text-xs text-purple-700 bg-purple-50 px-2 py-0.5 rounded-lg border border-purple-100">
+                <div className="font-mono font-semibold text-xs text-purple-700 bg-purple-50 px-2 py-0.5 rounded-lg border border-purple-100">
                   {selectedHour}:{selectedMinute}
                 </div>
                 <button
@@ -180,7 +180,7 @@ export const CustomHourPicker: React.FC<CustomHourPickerProps> = ({
                     setSelectedMinute(pm);
                     onChange(preset);
                   }}
-                  className={`py-1 text-[11px] font-bold rounded-lg border transition cursor-pointer active:scale-95 ${
+                  className={`py-1 text-[12px] font-bold rounded-lg border transition cursor-pointer active:scale-95 ${
                     value === preset
                       ? `${theme.bgLight} ${theme.textAccent} ${theme.borderLight}`
                       : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -195,7 +195,7 @@ export const CustomHourPicker: React.FC<CustomHourPickerProps> = ({
             <div className="grid grid-cols-2 gap-2 text-center">
               {/* Hours Column */}
               <div>
-                <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">
+                <span className="text-[11px] font-semibold uppercase text-slate-400 block mb-1">
                   Horas
                 </span>
                 <div
@@ -224,7 +224,7 @@ export const CustomHourPicker: React.FC<CustomHourPickerProps> = ({
 
               {/* Minutes Column */}
               <div>
-                <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">
+                <span className="text-[11px] font-semibold uppercase text-slate-400 block mb-1">
                   Minutos
                 </span>
                 <div

@@ -4,8 +4,188 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 import { Agent, setGlobalDispatcher } from "undici";
 import dotenv from "dotenv";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import type { Request, Response, NextFunction } from "express";
+import {
+  normalizePatientCode,
+  isValidPatientCode,
+  patientEmailFromCode,
+  MIN_PASSWORD_LENGTH,
+} from "./src/lib/patientAccount";
 
 dotenv.config();
+
+// =====================================================================
+// SUPABASE (lado do servidor)
+// A chave "service_role" dá acesso total ao banco: ela fica SÓ aqui no
+// servidor (arquivo .env) e nunca vai para o navegador.
+// =====================================================================
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "";
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+/** Limite diário de pedidos de IA por profissional (protege o custo da chave do Gemini). */
+const PROFESSIONAL_DAILY_AI_LIMIT = Math.max(1, parseInt(process.env.PROFESSIONAL_DAILY_AI_LIMIT || "60", 10) || 60);
+const PATIENT_DAILY_RECIPE_LIMIT = 4;
+
+const supabaseAdmin: SupabaseClient | null =
+  SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
+    ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      })
+    : null;
+
+if (!supabaseAdmin) {
+  console.warn(
+    "[NutriClinical] SUPABASE_URL/VITE_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY não definidos no .env. " +
+      "As rotas de IA e de contas de paciente ficarão bloqueadas."
+  );
+}
+
+interface AuthedUser {
+  id: string;
+  role: "admin" | "nutri" | "patient";
+  patientCode: string | null;
+  /** Profissional dono dos dados (o próprio profissional, ou o profissional do paciente). */
+  ownerId: string | null;
+  /** Nome do profissional para usar nos textos da IA. */
+  professionalName: string;
+  professionalTitle: string;
+}
+
+/** Confere o token de login enviado pelo app e descobre quem é o usuário. */
+async function requireUser(req: Request, res: Response, next: NextFunction) {
+  if (!supabaseAdmin) {
+    return res.status(503).json({ error: "Servidor sem configuração do Supabase. Veja CONFIGURAR-SUPABASE.md." });
+  }
+  const header = req.headers.authorization || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  if (!token) return res.status(401).json({ error: "Faça login para usar este recurso." });
+
+  try {
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    if (error || !data.user) return res.status(401).json({ error: "Sessão expirada. Entre novamente." });
+
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("role, patient_code, nutri_id, display_name, full_name, profession, active")
+      .eq("id", data.user.id)
+      .maybeSingle();
+    if (!profile) return res.status(403).json({ error: "Usuário sem perfil de acesso." });
+    if (profile.active === false) return res.status(403).json({ error: "Conta desativada pelo administrador." });
+
+    const role = profile.role === "admin" ? "admin" : profile.role === "nutri" ? "nutri" : "patient";
+    let pro: any = role === "patient" ? null : profile;
+    if (role === "patient" && profile.nutri_id) {
+      const { data: owner } = await supabaseAdmin
+        .from("profiles")
+        .select("display_name, full_name, profession, active")
+        .eq("id", profile.nutri_id)
+        .maybeSingle();
+      if (!owner || owner.active === false) {
+        return res.status(403).json({ error: "O acesso do seu profissional está suspenso no momento." });
+      }
+      pro = owner;
+    }
+
+    (req as any).user = {
+      id: data.user.id,
+      role,
+      patientCode: profile.patient_code ? normalizePatientCode(profile.patient_code) : null,
+      ownerId: role === "patient" ? profile.nutri_id || null : data.user.id,
+      professionalName: (pro?.display_name || pro?.full_name || "").trim() || "Seu profissional de saúde",
+      professionalTitle: (pro?.profession || "").trim() || "Profissional de saúde",
+    } as AuthedUser;
+    next();
+  } catch (e: any) {
+    console.error("[auth] Falha ao validar token:", e?.message || e);
+    res.status(500).json({ error: "Falha ao validar sua sessão." });
+  }
+}
+
+function requireNutri(req: Request, res: Response, next: NextFunction) {
+  if ((req as any).user?.role !== "nutri") {
+    return res.status(403).json({ error: "Recurso exclusivo do profissional." });
+  }
+  next();
+}
+
+function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  if ((req as any).user?.role !== "admin") {
+    return res.status(403).json({ error: "Recurso exclusivo do administrador da plataforma." });
+  }
+  next();
+}
+
+/** Conta 1 uso de IA do profissional no dia; responde 429 quando passa do limite. */
+async function consumeProfessionalAi(req: Request, res: Response, next: NextFunction) {
+  const user = (req as any).user as AuthedUser;
+  if (user.role !== "nutri") return next();
+  try {
+    const key = `pro:${user.id}`;
+    const used = await getRecipeUsage(key);
+    if (used >= PROFESSIONAL_DAILY_AI_LIMIT) {
+      return res.status(429).json({
+        error: `Você atingiu o limite de ${PROFESSIONAL_DAILY_AI_LIMIT} usos da IA por hoje. O limite renova à meia-noite.`,
+      });
+    }
+    await addRecipeUsage(key, 1);
+  } catch (e: any) {
+    console.warn("[ai] Falha ao contar uso da IA:", e?.message || e);
+  }
+  next();
+}
+
+// Limite simples de pedidos por usuário (protege a cota/custo da IA).
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+function rateLimit(maxRequests: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const key = `${(req as any).user?.id || req.ip}:${req.path}`;
+    const now = Date.now();
+    const bucket = rateBuckets.get(key);
+    if (!bucket || bucket.resetAt < now) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (bucket.count >= maxRequests) {
+      const waitMin = Math.ceil((bucket.resetAt - now) / 60000);
+      return res.status(429).json({ error: `Muitos pedidos seguidos. Aguarde cerca de ${waitMin} minuto(s).` });
+    }
+    bucket.count++;
+    next();
+  };
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateBuckets) if (v.resetAt < now) rateBuckets.delete(k);
+}, 10 * 60 * 1000).unref();
+
+/** Texto seguro: converte para string e corta no tamanho máximo. */
+function str(value: unknown, max = 2000): string {
+  if (value === undefined || value === null) return "";
+  return String(value).slice(0, max);
+}
+
+function todayInBrazil(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+}
+
+async function getRecipeUsage(patientCode: string): Promise<number> {
+  const { data } = await supabaseAdmin!
+    .from("ai_usage")
+    .select("count")
+    .eq("patient_code", patientCode)
+    .eq("day", todayInBrazil())
+    .maybeSingle();
+  return data?.count ?? 0;
+}
+
+async function addRecipeUsage(patientCode: string, amount: number): Promise<number> {
+  const current = await getRecipeUsage(patientCode);
+  const next = current + amount;
+  await supabaseAdmin!
+    .from("ai_usage")
+    .upsert({ patient_code: patientCode, day: todayInBrazil(), count: next });
+  return next;
+}
 
 // Configure undici dispatcher with generous timeouts to avoid HeadersTimeoutError
 try {
@@ -24,7 +204,18 @@ try {
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8083;
 
-app.use(express.json({ limit: "15mb" }));
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  next();
+});
+app.use(express.json({ limit: "1mb" }));
+
+// Todas as rotas de IA exigem login e têm limite de uso
+app.use("/api/ai", requireUser, rateLimit(30, 10 * 60 * 1000));
+app.post("/api/ai/*", consumeProfessionalAi);
 
 // Lazy initializer for Google Gen AI
 function getGeminiClient(): GoogleGenAI | null {
@@ -50,11 +241,16 @@ app.get("/api/health", (_req, res) => {
 function generateFallbackMealPlan(body: any) {
   const { nome, sexo, peso, altura, percentualGordura, objetivo, tipoDieta, calorias, sintomas, agua } = body;
   const dietName = tipoDieta && tipoDieta !== "Padrão (IA Livre)" ? tipoDieta : "Equilibrada Funcional";
-  const calText = calorias ? (calorias.includes("kcal") ? calorias : `${calorias} kcal`) : "1800 kcal";
-  const waterText = agua ? `${agua} L/dia` : peso ? `${Math.round(parseFloat(peso) * 35)} ml/dia` : "2.5 L/dia";
+  const cal = str(calorias, 30);
+  const calText = cal ? (cal.includes("kcal") ? cal : `${cal} kcal`) : "1800 kcal";
+  const pesoKg = parseFloat(String(peso || "").replace(",", "."));
+  // Meta hídrica padronizada: 40 ml/kg (mesma regra das telas do app)
+  const waterText = pesoKg > 0 ? `${Math.round(pesoKg * 40)} ml/dia` : agua ? `${agua} L/dia` : "2.5 L/dia";
   
   return {
-    mealPlan: `🎯 Dieta baseada em: ${dietName} | Meta Calórica: ${calText}\n\n🌅 Café da Manhã (07:30)\n• 2 ovos mexidos com cúrcuma e azeite extravirgem (ou 1 porção de tofu grelhado com gergelim)\n• 1 fatia de pão 100% integral ou 80g de mandioca/batata-doce cozida\n• 1 xícara de café preto sem açúcar ou chá verde com limão\n• 1 fatia de mamão papaya com 1 colher de semente de chia\n\n🍽️ Almoço (12:30)\n• 150g de filé de frango grelhado ou filé de peixe assado com ervas finas\n• 4 colheres de sopa de arroz integral ou batata doce cozida\n• 1 concha média de feijão preto ou lentilha cozida\n• Salada verde à vontade (rúcula, alface, tomate, pepino) com azeite extravirgem e gotas de limão\n• Legumes cozidos no vapor (brócolis e cenoura)\n\n🍎 Lanche da Tarde (16:00)\n• 1 iogurte natural desnatado (ou versão sem lactose) com 1 colher de farelo de aveia\n• 1 maçã média picada com canela em pó\n• 4 castanhas-do-pará ou 10 amêndoas cruas\n\n🌙 Jantar (19:30)\n• 1 prato de sopa de legumes nutritiva com carne magra desfiada OU 1 omelete de 2 ovos com espinafre e tomate\n• Salada de folhas verdes com 1 colher de sobremesa de azeite de oliva\n\n🍵 Ceia (21:30 - Opcional)\n• 1 xícara de chá de camomila ou melissa com gotas de própolis`,
+    // Avisa o app que este NÃO é um plano personalizado pela IA
+    fallback: true,
+    mealPlan: `⚠️ MODELO GENÉRICO — a IA estava indisponível. Este plano NÃO considera restrições/alergias do paciente; revise antes de entregar.\n\n🎯 Dieta baseada em: ${dietName} | Meta Calórica: ${calText}\n\n🌅 Café da Manhã (07:30)\n• 2 ovos mexidos com cúrcuma e azeite extravirgem (ou 1 porção de tofu grelhado com gergelim)\n• 1 fatia de pão 100% integral ou 80g de mandioca/batata-doce cozida\n• 1 xícara de café preto sem açúcar ou chá verde com limão\n• 1 fatia de mamão papaya com 1 colher de semente de chia\n\n🍽️ Almoço (12:30)\n• 150g de filé de frango grelhado ou filé de peixe assado com ervas finas\n• 4 colheres de sopa de arroz integral ou batata doce cozida\n• 1 concha média de feijão preto ou lentilha cozida\n• Salada verde à vontade (rúcula, alface, tomate, pepino) com azeite extravirgem e gotas de limão\n• Legumes cozidos no vapor (brócolis e cenoura)\n\n🍎 Lanche da Tarde (16:00)\n• 1 iogurte natural desnatado (ou versão sem lactose) com 1 colher de farelo de aveia\n• 1 maçã média picada com canela em pó\n• 4 castanhas-do-pará ou 10 amêndoas cruas\n\n🌙 Jantar (19:30)\n• 1 prato de sopa de legumes nutritiva com carne magra desfiada OU 1 omelete de 2 ovos com espinafre e tomate\n• Salada de folhas verdes com 1 colher de sobremesa de azeite de oliva\n\n🍵 Ceia (21:30 - Opcional)\n• 1 xícara de chá de camomila ou melissa com gotas de própolis`,
     training: `🏃‍♂️ Plano de Exercícios Personalizado:\n• Frequência: 4 a 5x por semana (45 a 60 minutos por sessão)\n• Musculação / Treinamento de Força: Foco em progressão de carga e grandes grupos musculares\n• Exercício Cardiovascular: 20 a 25 min de caminhada rápida ou bicicleta após o treino com intensidade moderada\n• Alongamento e mobilidade articular no início e término dos treinos`,
     supplements: `💊 Suplementação Clínica Estratégica:\n• Creatina Monohidratada: 3g a 5g ao dia em qualquer horário com água\n• Ômega-3 (EPA/DHA concentrado): 1 cápsula de 1000mg após o almoço\n• Vitamina D3 (2000 UI) + K2 (MK-7 100mcg): 1 cápsula após a primeira refeição contendo lipídios bons\n• Magnésio Bisglicinato (200mg a 300mg): 1 cápsula 40 minutos antes de dormir para relaxamento neuromuscular e sono`,
     deficiencias: sintomas && sintomas.trim() !== ""
@@ -103,7 +299,8 @@ function generateFallbackRecipes(promptQuery: string, count: number = 2) {
   ].slice(0, count);
 }
 
-const GEMINI_MODEL = "gemini-3.6-flash";
+// Nome do modelo pode ser trocado no .env (GEMINI_MODEL) sem mexer no código.
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.6-flash";
 
 // Helper to call Gemini with retry and exponential backoff
 async function generateWithRetry(ai: GoogleGenAI, params: any, maxRetries = 2) {
@@ -121,35 +318,34 @@ async function generateWithRetry(ai: GoogleGenAI, params: any, maxRetries = 2) {
 }
 
 // 1. Generate Full Nutrition Plan & Clinical Tracking
-app.post("/api/ai/meal-plan", async (req, res) => {
+app.post("/api/ai/meal-plan", requireNutri, async (req, res) => {
   try {
     const ai = getGeminiClient();
     if (!ai) {
       return res.json(generateFallbackMealPlan(req.body));
     }
 
-    const {
-      nome,
-      idade,
-      sexo,
-      peso,
-      altura,
-      objetivo,
-      exercicio,
-      restricoes,
-      sintomas,
-      tipoDieta,
-      calorias,
-      agua,
-      percentualGordura,
-      classificacaoGordura,
-      densidadeCorporal,
-      cintura,
-      abdomen,
-      quadril,
-      observacoes,
-      instrucoesIA,
-    } = req.body;
+    const b = req.body || {};
+    const nome = str(b.nome, 120);
+    const idade = str(b.idade, 10);
+    const sexo = str(b.sexo, 20);
+    const peso = str(b.peso, 10);
+    const altura = str(b.altura, 10);
+    const objetivo = str(b.objetivo, 200);
+    const exercicio = str(b.exercicio, 200);
+    const restricoes = str(b.restricoes, 1500);
+    const sintomas = str(b.sintomas, 1500);
+    const tipoDieta = str(b.tipoDieta, 200);
+    const calorias = str(b.calorias, 30);
+    const agua = str(b.agua, 10);
+    const percentualGordura = str(b.percentualGordura, 10);
+    const classificacaoGordura = str(b.classificacaoGordura, 60);
+    const densidadeCorporal = str(b.densidadeCorporal, 10);
+    const cintura = str(b.cintura, 10);
+    const abdomen = str(b.abdomen, 10);
+    const quadril = str(b.quadril, 10);
+    const observacoes = str(b.observacoes, 2000);
+    const instrucoesIA = str(b.instrucoesIA, 2000);
 
     const sexoDesc = sexo === "M" ? "Masculino" : sexo === "F" ? "Feminino" : (sexo || "Não informado");
     const compCorporal = percentualGordura ? ` | % Gordura Corporal: ${percentualGordura}% (${classificacaoGordura || "estimada"})` : "";
@@ -166,7 +362,7 @@ Sintomas / Queixas Clínicas: ${sintomas || "Nenhuma queixa relatada"}
 Estratégia Nutricional Selecionada: ${tipoDieta || "Padrão (IA Livre)"}
 Meta Calórica Estipulada: ${calorias ? (calorias.includes("kcal") ? calorias : `${calorias} kcal`) : "1800 kcal"}
 Observações do Paciente: ${observacoes || "Nenhuma"}
-Instruções Adicionais da Nutricionista: ${instrucoesIA || "Prescrição padrão balanceada"}
+Instruções Adicionais do Profissional: ${instrucoesIA || "Prescrição padrão balanceada"}
 
 DIRETRIZES OBRIGATÓRIAS:
 1. No campo "mealPlan", OBRIGATORIAMENTE inicie o texto com a seguinte linha de cabeçalho exata:
@@ -208,7 +404,7 @@ DIRETRIZES OBRIGATÓRIAS:
     }
 
     const data = JSON.parse(text);
-    return res.json(data);
+    return res.json({ ...data, fallback: false });
   } catch (error: any) {
     console.error("Erro ao gerar plano nutricional, usando plano funcional seguro:", error?.message || error);
     return res.json(generateFallbackMealPlan(req.body));
@@ -216,13 +412,22 @@ DIRETRIZES OBRIGATÓRIAS:
 });
 
 // 2. Refine Plan with AI ("Revisão Mágica")
-app.post("/api/ai/refine-plan", async (req, res) => {
+app.post("/api/ai/refine-plan", requireNutri, async (req, res) => {
   try {
     const ai = getGeminiClient();
-    const { objetivo, restricoes, currentPlan, instruction } = req.body;
+    const objetivo = str(req.body?.objetivo, 200);
+    const restricoes = str(req.body?.restricoes, 1500);
+    const instruction = str(req.body?.instruction, 2000);
+    const cp = req.body?.currentPlan || {};
+    const currentPlan = {
+      mealPlan: str(cp.mealPlan, 12000),
+      training: str(cp.training, 4000),
+      supplements: str(cp.supplements, 4000),
+      deficiencias: str(cp.deficiencias, 4000),
+    };
 
     if (!ai) {
-      return res.json(currentPlan || generateFallbackMealPlan(req.body));
+      return res.json({ ...currentPlan, fallback: true });
     }
 
     const prompt = `Ajuste clínico de conduta nutricional.
@@ -265,24 +470,63 @@ Reescreva o plano aplicando com exatidão as alterações solicitadas, preservan
 
     const text = response.text?.trim();
     if (!text) {
-      return res.json(currentPlan || generateFallbackMealPlan(req.body));
+      return res.json({ ...currentPlan, fallback: true });
     }
     const data = JSON.parse(text);
-    return res.json(data);
+    return res.json({ ...data, fallback: false });
   } catch (error: any) {
     console.error("Erro na revisão mágica, mantendo base do plano:", error?.message || error);
-    return res.json(req.body.currentPlan || generateFallbackMealPlan(req.body));
+    // Devolve o plano original sem alterações e avisa que a IA falhou
+    return res.status(502).json({ error: "A IA não conseguiu revisar o plano agora. Nada foi alterado; tente novamente." });
   }
 });
 
 // 3. Smart Kitchen (Receitas Saudáveis)
+// Quantas receitas o paciente ainda pode gerar hoje
+app.get("/api/ai/recipes/quota", async (req, res) => {
+  const user = (req as any).user as AuthedUser;
+  if (user.role !== "patient" || !user.patientCode) {
+    return res.json({ limit: null, used: 0, remaining: null });
+  }
+  const used = await getRecipeUsage(user.patientCode);
+  return res.json({ limit: PATIENT_DAILY_RECIPE_LIMIT, used, remaining: Math.max(0, PATIENT_DAILY_RECIPE_LIMIT - used) });
+});
+
 app.post("/api/ai/recipes", async (req, res) => {
+  const user = (req as any).user as AuthedUser;
+  const recipeQuery = str(req.body?.prompt, 500);
+  const objetivo = str(req.body?.objetivo, 200);
+  const restricoes = str(req.body?.restricoes, 1500);
+  let count = Math.min(4, Math.max(1, parseInt(String(req.body?.count ?? 2), 10) || 2));
+
+  // Paciente: limite diário conferido AQUI no servidor (não dá para burlar pelo navegador)
+  let remaining: number | null = null;
+  if (user.role === "patient") {
+    if (!user.patientCode) return res.status(403).json({ error: "Paciente sem código vinculado." });
+    const used = await getRecipeUsage(user.patientCode);
+    remaining = Math.max(0, PATIENT_DAILY_RECIPE_LIMIT - used);
+    if (remaining <= 0) {
+      return res.status(429).json({
+        error: `Você atingiu o limite de ${PATIENT_DAILY_RECIPE_LIMIT} receitas por hoje. Volte amanhã!`,
+        remaining: 0,
+      });
+    }
+    count = Math.min(count, remaining);
+  }
+
+  const finish = async (recipes: any[], fallback: boolean) => {
+    if (user.role === "patient" && user.patientCode && !fallback) {
+      const used = await addRecipeUsage(user.patientCode, recipes.length);
+      remaining = Math.max(0, PATIENT_DAILY_RECIPE_LIMIT - used);
+    }
+    return res.json({ recipes, fallback, remaining });
+  };
+
   try {
     const ai = getGeminiClient();
-    const { prompt: recipeQuery, objetivo, restricoes, count = 2 } = req.body;
 
     if (!ai) {
-      return res.json({ recipes: generateFallbackRecipes(recipeQuery || "", count) });
+      return finish(generateFallbackRecipes(recipeQuery || "", count), true);
     }
 
     const prompt = `Chef gourmet funcional e nutricionista.
@@ -335,14 +579,14 @@ Sem asteriscos de markdown (**).`;
 
     const text = response.text?.trim();
     if (!text) {
-      return res.json({ recipes: generateFallbackRecipes(recipeQuery || "", count) });
+      return finish(generateFallbackRecipes(recipeQuery || "", count), true);
     }
     const data = JSON.parse(text);
-    return res.json(data);
+    const recipes = Array.isArray(data?.recipes) ? data.recipes.slice(0, count) : [];
+    return finish(recipes, false);
   } catch (error: any) {
     console.error("Erro ao gerar receitas com Gemini, aplicando receitas funcionais:", error?.message || error);
-    const { prompt: recipeQuery, count = 2 } = req.body;
-    return res.json({ recipes: generateFallbackRecipes(recipeQuery || "", count) });
+    return finish(generateFallbackRecipes(recipeQuery || "", count), true);
   }
 });
 
@@ -367,32 +611,32 @@ function getFallbackByIntent(pName: string, pIntent?: string, pMode?: string) {
 }
 
 // 4. Smart Chat Suggestion & AI Virtual Assistant for Nutritionist and Patient
-app.post("/api/ai/chat-suggest", async (req, res) => {
+app.post("/api/ai/chat-suggest", requireNutri, async (req, res) => {
+  const user = (req as any).user as AuthedUser;
   try {
     const ai = getGeminiClient();
-    const {
-      lastPatientMessage,
-      patientName,
-      objetivo,
-      restricoes,
-      sintomas,
-      lastMealPlanSummary,
-      recentMessages = [],
-      mode = "nutri-suggestion", // "nutri-suggestion" | "patient-direct"
-      intent, // "substitution" | "motivation" | "symptoms" | "schedule" | "general"
-    } = req.body;
+    const b = req.body || {};
+    const lastPatientMessage = str(b.lastPatientMessage, 1000);
+    const patientName = str(b.patientName, 120);
+    const objetivo = str(b.objetivo, 200);
+    const restricoes = str(b.restricoes, 1500);
+    const sintomas = str(b.sintomas, 1500);
+    const lastMealPlanSummary = str(b.lastMealPlanSummary, 600);
+    const recentMessages = Array.isArray(b.recentMessages) ? b.recentMessages.slice(-5) : [];
+    const mode = b.mode === "patient-direct" ? "patient-direct" : "nutri-suggestion";
+    const intent = ["substitution", "motivation", "symptoms", "schedule", "general"].includes(b.intent) ? b.intent : "general";
 
     const defaultFallback = getFallbackByIntent(patientName, intent, mode);
 
     if (!ai) {
-      return res.json({ suggestion: defaultFallback });
+      return res.json({ suggestion: defaultFallback, fallback: true });
     }
 
     // Format recent conversation context (up to last 5 messages)
     const contextLines = Array.isArray(recentMessages) && recentMessages.length > 0
       ? recentMessages
           .slice(-5)
-          .map((m: any) => `${m.sender === "patient" ? (patientName || "Paciente") : "Dra. Maria Eduarda"}: "${(m.text || "").replace(/\n/g, " ")}"`)
+          .map((m: any) => `${m.sender === "patient" ? (patientName || "Paciente") : user.professionalName}: "${str(m?.text, 600).replace(/\n/g, " ")}"`)
           .join("\n")
       : "";
 
@@ -431,9 +675,9 @@ app.post("/api/ai/chat-suggest", async (req, res) => {
     const isPatientDirect = mode === "patient-direct";
     const entropyId = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
 
-    const prompt = `Você é a Dra. Maria Eduarda, Nutricionista Clínica Funcional Especialista.
+    const prompt = `Você é ${user.professionalName} (${user.professionalTitle}), profissional de saúde especialista em nutrição.
 [Atendimento clínico ID: ${entropyId}]
-${isPatientDirect ? "O paciente está interagindo no portal para tirar uma dúvida imediata." : "A nutricionista quer enviar uma resposta profissional, humana, acolhedora e personalizada para o paciente no chat."}
+${isPatientDirect ? "O paciente está interagindo no portal para tirar uma dúvida imediata." : "O profissional quer enviar uma resposta profissional, humana, acolhedora e personalizada para o paciente no chat."}
 
 DADOS DO PACIENTE:
 - Nome: ${patientName || "Paciente"}
@@ -460,7 +704,7 @@ DIRETRIZES OBRIGATÓRIAS:
       contents: prompt,
       config: {
         systemInstruction:
-          "Nutricionista Clínica Especialista Dra. Maria Eduarda. Retorne exclusivamente JSON com o campo 'suggestion'. Forneça sempre respostas clínicas únicas, empáticas, bem estruturadas e diretamente alinhadas ao foco clínico solicitado.",
+          `${user.professionalTitle} ${user.professionalName}. Retorne exclusivamente JSON com o campo 'suggestion'. Forneça sempre respostas clínicas únicas, empáticas, bem estruturadas e diretamente alinhadas ao foco clínico solicitado.`,
         responseMimeType: "application/json",
         temperature: 0.7,
         thinkingConfig: {
@@ -488,12 +732,243 @@ DIRETRIZES OBRIGATÓRIAS:
       }
     }
 
-    return res.json({ suggestion: defaultFallback });
+    return res.json({ suggestion: defaultFallback, fallback: true });
   } catch (error: any) {
     console.error("Erro ao sugerir resposta de chat:", error?.message || error);
-    const { patientName, intent, mode } = req.body;
-    const fallback = getFallbackByIntent(patientName, intent, mode);
-    return res.json({ suggestion: fallback });
+    const fallback = getFallbackByIntent(str(req.body?.patientName, 120), req.body?.intent, req.body?.mode);
+    return res.json({ suggestion: fallback, fallback: true });
+  }
+});
+
+// =====================================================================
+// CONTAS DE PACIENTE
+// O profissional define a senha do paciente; o servidor cria/atualiza a
+// conta no Supabase Auth. A senha NÃO fica salva no prontuário.
+// =====================================================================
+async function findAuthUserIdByEmail(email: string): Promise<string | null> {
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await supabaseAdmin!.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw error;
+    const users = (data?.users || []) as Array<{ id: string; email?: string }>;
+    const found = users.find((u) => u.email?.toLowerCase() === email.toLowerCase());
+    if (found) return found.id;
+    if (users.length < 200) return null;
+  }
+  return null;
+}
+
+app.post(
+  "/api/patients/account",
+  requireUser,
+  requireNutri,
+  rateLimit(60, 10 * 60 * 1000),
+  async (req, res) => {
+    const code = normalizePatientCode(str(req.body?.patientCode, 40));
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+
+    if (!isValidPatientCode(code)) {
+      return res.status(400).json({ error: "Código inválido: use só letras e números (3 a 20 caracteres)." });
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.` });
+    }
+
+    try {
+      const email = patientEmailFromCode(code);
+      const requester = (req as any).user as AuthedUser;
+      const { data: profile } = await supabaseAdmin!
+        .from("profiles")
+        .select("id, nutri_id")
+        .eq("patient_code", code)
+        .maybeSingle();
+
+      // O código é único na plataforma: não pode pertencer a outro profissional
+      const { data: patientRow } = await supabaseAdmin!
+        .from("patients")
+        .select("nutri_id")
+        .eq("code", code)
+        .maybeSingle();
+      if (
+        (profile && profile.nutri_id && profile.nutri_id !== requester.id) ||
+        (patientRow && patientRow.nutri_id && patientRow.nutri_id !== requester.id)
+      ) {
+        return res.status(409).json({ error: "Este código já está em uso na plataforma. Gere um novo código para o paciente." });
+      }
+
+      let userId = profile?.id as string | undefined;
+
+      if (userId) {
+        const { error } = await supabaseAdmin!.auth.admin.updateUserById(userId, { password });
+        if (error) throw error;
+        return res.json({ ok: true, created: false });
+      }
+
+      const { data: created, error: createError } = await supabaseAdmin!.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { patient_code: code, account_type: "patient" },
+      });
+      if (createError) {
+        // Conta já existia sem perfil: reaproveita
+        userId = (await findAuthUserIdByEmail(email)) || undefined;
+        if (!userId) throw createError;
+        const { error } = await supabaseAdmin!.auth.admin.updateUserById(userId, { password });
+        if (error) throw error;
+      } else {
+        userId = created.user.id;
+      }
+
+      const { error: profileError } = await supabaseAdmin!
+        .from("profiles")
+        .upsert({ id: userId, role: "patient", patient_code: code, nutri_id: requester.id, active: true });
+      if (profileError) throw profileError;
+
+      return res.json({ ok: true, created: true });
+    } catch (e: any) {
+      console.error("[patients/account] Erro:", e?.message || e);
+      return res.status(500).json({ error: "Não foi possível criar/atualizar o acesso do paciente." });
+    }
+  }
+);
+
+// =====================================================================
+// PAINEL DO ADMINISTRADOR
+// Só o administrador da plataforma cria, edita e desativa profissionais.
+// =====================================================================
+const ADMIN_BAN_DURATION = "876000h"; // ~100 anos = conta bloqueada até ser reativada
+
+function cleanProfessionalInput(body: any) {
+  return {
+    full_name: str(body?.fullName, 120).trim(),
+    display_name: str(body?.displayName, 80).trim(),
+    profession: str(body?.profession, 60).trim(),
+    council: str(body?.council, 40).trim(),
+    phone: str(body?.phone, 30).trim(),
+  };
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+}
+
+app.get("/api/admin/professionals", requireUser, requireAdmin, async (_req, res) => {
+  try {
+    const { data: pros, error } = await supabaseAdmin!
+      .from("profiles")
+      .select("id, full_name, display_name, profession, council, phone, active, created_at")
+      .eq("role", "nutri")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+
+    const { data: patients } = await supabaseAdmin!.from("patients").select("nutri_id");
+    const counts = new Map<string, number>();
+    (patients || []).forEach((p: any) => p.nutri_id && counts.set(p.nutri_id, (counts.get(p.nutri_id) || 0) + 1));
+
+    const emails = new Map<string, { email: string; lastSignIn: string | null }>();
+    for (let page = 1; page <= 20; page++) {
+      const { data, error: listError } = await supabaseAdmin!.auth.admin.listUsers({ page, perPage: 200 });
+      if (listError) throw listError;
+      const users = (data?.users || []) as Array<{ id: string; email?: string; last_sign_in_at?: string }>;
+      users.forEach((u) => emails.set(u.id, { email: u.email || "", lastSignIn: u.last_sign_in_at || null }));
+      if (users.length < 200) break;
+    }
+
+    res.json({
+      professionals: (pros || []).map((p: any) => ({
+        id: p.id,
+        fullName: p.full_name,
+        displayName: p.display_name,
+        profession: p.profession,
+        council: p.council,
+        phone: p.phone,
+        active: p.active !== false,
+        createdAt: p.created_at,
+        email: emails.get(p.id)?.email || "",
+        lastSignIn: emails.get(p.id)?.lastSignIn || null,
+        patientCount: counts.get(p.id) || 0,
+      })),
+    });
+  } catch (e: any) {
+    console.error("[admin] Erro ao listar profissionais:", e?.message || e);
+    res.status(500).json({ error: "Não foi possível carregar os profissionais." });
+  }
+});
+
+app.post("/api/admin/professionals", requireUser, requireAdmin, rateLimit(30, 10 * 60 * 1000), async (req, res) => {
+  const email = str(req.body?.email, 200).trim().toLowerCase();
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const info = cleanProfessionalInput(req.body);
+
+  if (!isValidEmail(email)) return res.status(400).json({ error: "Informe um e-mail válido." });
+  if (email.endsWith("@pacientes.nutriclinical.app")) return res.status(400).json({ error: "Este domínio de e-mail é reservado." });
+  if (!info.full_name) return res.status(400).json({ error: "Informe o nome completo do profissional." });
+  if (password.length < 8) return res.status(400).json({ error: "A senha inicial precisa ter pelo menos 8 caracteres." });
+
+  try {
+    const { data: created, error } = await supabaseAdmin!.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { account_type: "professional" },
+    });
+    if (error) {
+      if (/already|exists|registered/i.test(error.message)) {
+        return res.status(409).json({ error: "Já existe uma conta com este e-mail." });
+      }
+      throw error;
+    }
+    const { error: profileError } = await supabaseAdmin!.from("profiles").insert({
+      id: created.user.id,
+      role: "nutri",
+      active: true,
+      ...info,
+      display_name: info.display_name || info.full_name,
+    });
+    if (profileError) {
+      await supabaseAdmin!.auth.admin.deleteUser(created.user.id); // desfaz para não sobrar conta sem perfil
+      throw profileError;
+    }
+    res.json({ ok: true, id: created.user.id });
+  } catch (e: any) {
+    console.error("[admin] Erro ao criar profissional:", e?.message || e);
+    res.status(500).json({ error: "Não foi possível criar a conta do profissional." });
+  }
+});
+
+app.patch("/api/admin/professionals/:id", requireUser, requireAdmin, rateLimit(60, 10 * 60 * 1000), async (req, res) => {
+  const id = str(req.params.id, 60);
+  try {
+    const { data: target } = await supabaseAdmin!.from("profiles").select("id, role").eq("id", id).maybeSingle();
+    if (!target || target.role !== "nutri") return res.status(404).json({ error: "Profissional não encontrado." });
+
+    const body = req.body || {};
+    if (typeof body.password === "string" && body.password) {
+      if (body.password.length < 8) return res.status(400).json({ error: "A nova senha precisa ter pelo menos 8 caracteres." });
+      const { error } = await supabaseAdmin!.auth.admin.updateUserById(id, { password: body.password });
+      if (error) throw error;
+    }
+    if (typeof body.active === "boolean") {
+      const { error } = await supabaseAdmin!.auth.admin.updateUserById(id, {
+        ban_duration: body.active ? "none" : ADMIN_BAN_DURATION,
+      } as any);
+      if (error) throw error;
+      const { error: pErr } = await supabaseAdmin!.from("profiles").update({ active: body.active }).eq("id", id);
+      if (pErr) throw pErr;
+    }
+    if (body.fullName !== undefined || body.displayName !== undefined || body.profession !== undefined || body.council !== undefined || body.phone !== undefined) {
+      const info = cleanProfessionalInput(body);
+      if (!info.full_name) return res.status(400).json({ error: "O nome completo não pode ficar vazio." });
+      const { error } = await supabaseAdmin!
+        .from("profiles")
+        .update({ ...info, display_name: info.display_name || info.full_name })
+        .eq("id", id);
+      if (error) throw error;
+    }
+    res.json({ ok: true });
+  } catch (e: any) {
+    console.error("[admin] Erro ao atualizar profissional:", e?.message || e);
+    res.status(500).json({ error: "Não foi possível atualizar o profissional." });
   }
 });
 

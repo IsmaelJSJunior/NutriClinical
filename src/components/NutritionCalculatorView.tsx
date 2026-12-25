@@ -27,6 +27,28 @@ export interface CalculatorSessionData {
   alturaManual: string;
   fatorLesao: number;
   fatorTermico: number;
+  /** Etnia para escolher a equação de Chumlea (peso estimado). */
+  etnia?: 'branca' | 'negra';
+  /** Densidade calórica da fórmula enteral (kcal/ml), ex.: "1,0", "1,5". */
+  densidade?: string;
+  /** Horas de infusão por dia (ex.: 24, 22, 20). */
+  horasInfusao?: string;
+}
+
+/** Coeficientes de Chumlea et al. (1988): peso = (AJ × a) + (CB × b) − c */
+const CHUMLEA_PESO: Record<'M' | 'F', Record<'branca' | 'negra', { adulto: number[]; idoso: number[] }>> = {
+  F: {
+    branca: { adulto: [1.01, 2.81, 66.04], idoso: [1.09, 2.68, 65.51] },
+    negra: { adulto: [1.24, 2.97, 82.48], idoso: [1.5, 2.58, 84.22] },
+  },
+  M: {
+    branca: { adulto: [1.19, 3.21, 86.82], idoso: [1.1, 3.07, 75.81] },
+    negra: { adulto: [1.09, 3.14, 83.72], idoso: [0.44, 2.86, 39.21] },
+  },
+};
+
+function fmtCoef(n: number): string {
+  return n.toFixed(2).replace(/0$/, '').replace('.', ',');
 }
 
 export const DEFAULT_CALCULATOR_SESSION: CalculatorSessionData = {
@@ -38,6 +60,9 @@ export const DEFAULT_CALCULATOR_SESSION: CalculatorSessionData = {
   alturaManual: '',
   fatorLesao: 1.0,
   fatorTermico: 1.0,
+  etnia: 'branca',
+  densidade: '1,0',
+  horasInfusao: '24',
 };
 
 interface NutritionCalculatorViewProps {
@@ -97,28 +122,35 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
   const idadeNum = parseFloat(data.idade.replace(',', '.')) || 0;
 
   // 1. A - Estimativa de Altura (Acamados)
-  // Homens: 70 + (2,04 * AJ) - (0,04 * I)
+  // Homens: 64,19 + (2,02 * AJ) - (0,04 * I)   (Chumlea, 1985)
   // Mulheres: 84,88 + (1,83 * AJ) - (0,24 * I)
   const alturaEstimada = useMemo(() => {
     if (ajNum <= 0 || idadeNum <= 0) return null;
     if (data.sexo === 'M') {
-      return 70 + (2.04 * ajNum) - (0.04 * idadeNum);
+      return 64.19 + (2.02 * ajNum) - (0.04 * idadeNum);
     } else {
       return 84.88 + (1.83 * ajNum) - (0.24 * idadeNum);
     }
   }, [data.sexo, ajNum, idadeNum]);
 
-  // 1. B - Estimativa de Peso (Acamados)
-  // Homens: (AJ * 1,1) + (CB * 3,07) - 75,81
-  // Mulheres: (AJ * 1,5) + (CB * 2,58) - 84,22
+  // 1. B - Estimativa de Peso (Acamados) — Chumlea et al. (1988)
+  // Equação escolhida por sexo + etnia + faixa etária (19–59 anos ou 60–80 anos)
+  const etnia: 'branca' | 'negra' = data.etnia === 'negra' ? 'negra' : 'branca';
+  const chumleaFaixa: 'adulto' | 'idoso' | null =
+    idadeNum >= 60 ? 'idoso' : idadeNum >= 19 ? 'adulto' : null;
+  const chumleaCoefs = chumleaFaixa ? CHUMLEA_PESO[data.sexo][etnia][chumleaFaixa] : null;
+  const chumleaFormulaTexto = chumleaCoefs
+    ? `(AJ × ${fmtCoef(chumleaCoefs[0])}) + (CB × ${fmtCoef(chumleaCoefs[1])}) - ${chumleaCoefs[2].toFixed(2).replace('.', ',')}`
+    : 'Informe a idade (a partir de 19 anos)';
+  const chumleaGrupoTexto = `${data.sexo === 'M' ? 'Homens' : 'Mulheres'} ${etnia === 'negra' ? (data.sexo === 'M' ? 'negros' : 'negras') : (data.sexo === 'M' ? 'brancos' : 'brancas')}, ${chumleaFaixa === 'idoso' ? '60–80 anos' : '19–59 anos'}`;
+  const chumleaAviso =
+    idadeNum > 80 ? 'Acima de 80 anos: fora da faixa validada da equação (usada a de 60–80).' : null;
+
   const pesoEstimado = useMemo(() => {
-    if (ajNum <= 0 || cbNum <= 0) return null;
-    if (data.sexo === 'M') {
-      return (ajNum * 1.1) + (cbNum * 3.07) - 75.81;
-    } else {
-      return (ajNum * 1.5) + (cbNum * 2.58) - 84.22;
-    }
-  }, [data.sexo, ajNum, cbNum]);
+    if (ajNum <= 0 || cbNum <= 0 || !chumleaCoefs) return null;
+    const [a, b, c] = chumleaCoefs;
+    return ajNum * a + cbNum * b - c;
+  }, [ajNum, cbNum, chumleaCoefs]);
 
   // 1. C - Integração 100% Reativa e Automática para TMB
   const pesoEfetivo = data.pesoManual
@@ -135,13 +167,13 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
 
   // 1. D - Taxa Metabólica Basal - TMB (Harris-Benedict)
   // Homens: 66,47 + (13,75 * P) + (5 * A) - (6,76 * I)
-  // Mulheres: 655,1 + (9,56 * P) + (1,85 * A) - (4,58 * I)
+  // Mulheres: 655,1 + (9,56 * P) + (1,85 * A) - (4,68 * I)
   const tmb = useMemo(() => {
     if (pesoEfetivo <= 0 || alturaEfetiva <= 0 || idadeNum <= 0) return null;
     if (data.sexo === 'M') {
       return 66.47 + (13.75 * pesoEfetivo) + (5 * alturaEfetiva) - (6.76 * idadeNum);
     } else {
-      return 655.1 + (9.56 * pesoEfetivo) + (1.85 * alturaEfetiva) - (4.58 * idadeNum);
+      return 655.1 + (9.56 * pesoEfetivo) + (1.85 * alturaEfetiva) - (4.68 * idadeNum);
     }
   }, [data.sexo, pesoEfetivo, alturaEfetiva, idadeNum]);
 
@@ -153,11 +185,19 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
   }, [tmb, data.fatorLesao, data.fatorTermico]);
 
   // 1. F - Taxa de Administração / Vazão Enteral
-  // Vazão = GET / 24
+  // Volume/dia = GET ÷ densidade calórica (kcal/ml); Vazão = Volume ÷ horas de infusão
+  const densidadeNum = parseFloat((data.densidade || '1,0').replace(',', '.')) || 0;
+  const horasNum = parseFloat((data.horasInfusao || '24').replace(',', '.')) || 0;
+  const volumeDia = useMemo(() => {
+    if (!get || get <= 0 || densidadeNum <= 0) return null;
+    return get / densidadeNum;
+  }, [get, densidadeNum]);
   const vazao = useMemo(() => {
-    if (!get || get <= 0) return null;
-    return get / 24;
-  }, [get]);
+    if (!volumeDia || horasNum <= 0 || horasNum > 24) return null;
+    return volumeDia / horasNum;
+  }, [volumeDia, horasNum]);
+  const densidadeTexto = (densidadeNum || 0).toFixed(1).replace('.', ',');
+  const horasTexto = String(horasNum || 0).replace('.', ',');
 
   // Resetar todos os campos para o estado limpo
   const handleReset = () => {
@@ -186,6 +226,9 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
       alturaManual: '',
       fatorLesao: randomFL,
       fatorTermico: randomFT,
+      etnia: Math.random() > 0.5 ? 'branca' : 'negra',
+      densidade: ['1,0', '1,2', '1,5'][Math.floor(Math.random() * 3)],
+      horasInfusao: ['24', '22', '20'][Math.floor(Math.random() * 3)],
     };
   };
 
@@ -201,7 +244,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
 
     let texto = `*📊 AVALIAÇÃO NUTRICIONAL & METABÓLICA • NUTRICLINICAL*\n`;
     texto += `📅 *Data:* ${hoje}\n`;
-    texto += `👤 *Paciente:* ${data.sexo === 'M' ? 'Masculino' : 'Feminino'} | *Idade:* ${idadeNum > 0 ? `${idadeNum} anos` : 'Não informada'}\n\n`;
+    texto += `👤 *Paciente:* ${data.sexo === 'M' ? 'Masculino' : 'Feminino'} | *Etnia:* ${etnia === 'negra' ? 'Negra' : 'Branca'} | *Idade:* ${idadeNum > 0 ? `${idadeNum} anos` : 'Não informada'}\n\n`;
 
     texto += `*📏 ESTIMATIVAS ANTROPOMÉTRICAS (ACAMADOS)*\n`;
     if (ajNum > 0) texto += `• Altura do Joelho (AJ): ${ajNum.toFixed(1).replace('.', ',')} cm\n`;
@@ -210,7 +253,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
       texto += `• *Altura Estimada:* ${alturaEstimada.toFixed(1).replace('.', ',')} cm (${(alturaEstimada / 100).toFixed(2).replace('.', ',')} m)\n`;
     }
     if (pesoEstimado && pesoEstimado > 0) {
-      texto += `• *Peso Estimado:* ${pesoEstimado.toFixed(1).replace('.', ',')} kg\n`;
+      texto += `• *Peso Estimado:* ${pesoEstimado.toFixed(1).replace('.', ',')} kg (Chumlea: ${chumleaGrupoTexto})\n`;
     }
 
     texto += `\n*🔥 TAXA METABÓLICA & GASTO ENERGÉTICO (HARRIS-BENEDICT)*\n`;
@@ -228,8 +271,9 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
 
     texto += `\n*💧 TERAPIA ENTERAL (TAXA DE ADMINISTRAÇÃO / VAZÃO)*\n`;
     if (vazao && vazao > 0) {
-      texto += `• *Vazão Contínua (GET / 24h):* ${vazao.toFixed(1).replace('.', ',')} ml/h\n`;
-      texto += `• Volume Total em 24h: ${Math.round(vazao * 24).toLocaleString('pt-BR')} ml/dia\n`;
+      texto += `• Densidade da fórmula: ${densidadeTexto} kcal/ml | Infusão em ${horasTexto} h/dia\n`;
+      texto += `• *Vazão (GET ÷ densidade ÷ horas):* ${vazao.toFixed(1).replace('.', ',')} ml/h\n`;
+      texto += `• Volume Total por dia: ${Math.round(volumeDia || 0).toLocaleString('pt-BR')} ml/dia\n`;
     }
 
     texto += `\n_Emitido via NutriClinical • Sistema de Nutrição Clínica_`;
@@ -244,18 +288,18 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
   const selectedFtItem = FATOR_TERMICO_OPTIONS.find((o) => o.value === data.fatorTermico);
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-1.5 sm:pt-2 pb-8 space-y-2.5 sm:space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-8 space-y-5">
       {/* 1. Subheader Padronizado & Ações Rápidas Integradas */}
-      <div className="flex items-center justify-between bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-2.5 sm:p-3.5 border border-teal-100/90 shadow-2xs gap-2">
+      <div className="flex items-center justify-between pb-2 gap-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-teal-100/90 text-teal-700 flex items-center justify-center shadow-2xs border border-teal-200/60 shrink-0">
+          <div className="hidden">
             <Calculator className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base md:text-lg font-black text-slate-900 tracking-tight truncate">
-              Calculadora Nutricional
+            <h1 className="font-display text-[30px] leading-tight text-ink sm:text-[38px]">
+              Calculadora clínica
             </h1>
-            <p className="text-[10px] sm:text-xs text-slate-500 font-medium truncate">
+            <p className="mt-1 text-[14px] text-slate-500 truncate">
               Estimativas para acamados, taxa metabólica e vazão enteral
             </p>
           </div>
@@ -288,8 +332,8 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
             onClick={handleCopySummary}
             className={`p-1.5 sm:px-3.5 sm:py-1.5 rounded-xl text-xs font-bold transition active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-2xs ${
               copied
-                ? 'bg-emerald-600 text-white shadow-emerald-600/20'
-                : 'bg-teal-600 hover:bg-teal-700 text-white shadow-teal-600/20'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-teal-600 hover:bg-teal-700 text-white'
             }`}
             title={copied ? 'Copiado!' : 'Copiar Resumo'}
           >
@@ -316,7 +360,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
           title="Visão Completa"
           className={`flex items-center justify-center gap-1.5 py-1.5 px-2 sm:px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
             activeTab === 'all'
-              ? 'bg-teal-600 text-white shadow-2xs shadow-teal-600/20'
+              ? 'bg-teal-600 text-white shadow-2xs'
               : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
           }`}
         >
@@ -329,7 +373,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
           title="Antropometria (Acamados)"
           className={`flex items-center justify-center gap-1.5 py-1.5 px-2 sm:px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
             activeTab === 'antropometria'
-              ? 'bg-teal-600 text-white shadow-2xs shadow-teal-600/20'
+              ? 'bg-teal-600 text-white shadow-2xs'
               : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
           }`}
         >
@@ -342,7 +386,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
           title="TMB & Gasto Energético (GET)"
           className={`flex items-center justify-center gap-1.5 py-1.5 px-2 sm:px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
             activeTab === 'tmb-get'
-              ? 'bg-amber-500 text-white shadow-2xs shadow-amber-500/20'
+              ? 'bg-amber-500 text-white shadow-2xs'
               : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
           }`}
         >
@@ -355,7 +399,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
           title="Terapia Enteral (Vazão)"
           className={`flex items-center justify-center gap-1.5 py-1.5 px-2 sm:px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
             activeTab === 'vazao'
-              ? 'bg-blue-600 text-white shadow-2xs shadow-blue-600/20'
+              ? 'bg-blue-600 text-white shadow-2xs'
               : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
           }`}
         >
@@ -369,12 +413,12 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
         {/* Resumo Altura Estimada */}
         <div className="bg-white/90 backdrop-blur-md rounded-2xl p-2.5 sm:p-3 border border-slate-200/70 shadow-2xs hover:border-teal-300 transition group">
           <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider">
               Altura Estimada
             </span>
             <Ruler className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
           </div>
-          <div className="text-base sm:text-lg font-black text-slate-800">
+          <div className="text-base sm:text-lg font-semibold text-slate-800">
             {alturaEstimada && alturaEstimada > 0 ? (
               <span className="text-teal-700">
                 {alturaEstimada.toFixed(1).replace('.', ',')}{' '}
@@ -384,7 +428,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               <span className="text-slate-300 text-sm font-medium">--</span>
             )}
           </div>
-          <div className="text-[10px] text-slate-400 truncate">
+          <div className="text-[11px] text-slate-400 truncate">
             {alturaEstimada && alturaEstimada > 0
               ? `Equivale a ${(alturaEstimada / 100).toFixed(2).replace('.', ',')} m`
               : 'Informe AJ e Idade'}
@@ -394,12 +438,12 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
         {/* Resumo Peso Estimado */}
         <div className="bg-white/90 backdrop-blur-md rounded-2xl p-2.5 sm:p-3 border border-slate-200/70 shadow-2xs hover:border-teal-300 transition group">
           <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider">
               Peso Estimado
             </span>
             <Weight className="w-3.5 h-3.5 text-teal-600 group-hover:scale-110 transition-transform" />
           </div>
-          <div className="text-base sm:text-lg font-black text-slate-800">
+          <div className="text-base sm:text-lg font-semibold text-slate-800">
             {pesoEstimado && pesoEstimado > 0 ? (
               <span className="text-teal-700">
                 {pesoEstimado.toFixed(1).replace('.', ',')}{' '}
@@ -409,7 +453,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               <span className="text-slate-300 text-sm font-medium">--</span>
             )}
           </div>
-          <div className="text-[10px] text-slate-400 truncate">
+          <div className="text-[11px] text-slate-400 truncate">
             {pesoEstimado && pesoEstimado > 0 ? 'Massa corporal estimada' : 'Informe AJ e CB'}
           </div>
         </div>
@@ -417,12 +461,12 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
         {/* Resumo GET */}
         <div className="bg-white/90 backdrop-blur-md rounded-2xl p-2.5 sm:p-3 border border-slate-200/70 shadow-2xs hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-amber-500/10 transition group">
           <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider">
               GET (Total)
             </span>
             <Flame className="w-3.5 h-3.5 text-amber-500 group-hover:scale-110 transition-transform" />
           </div>
-          <div className="text-base sm:text-lg font-black text-slate-800">
+          <div className="text-base sm:text-lg font-semibold text-slate-800">
             {get && get > 0 ? (
               <span className="text-amber-600">
                 {Math.round(get).toLocaleString('pt-BR')}{' '}
@@ -432,7 +476,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               <span className="text-slate-300 text-sm font-medium">--</span>
             )}
           </div>
-          <div className="text-[10px] text-slate-400 truncate">
+          <div className="text-[11px] text-slate-400 truncate">
             {tmb && tmb > 0
               ? `TMB: ${Math.round(tmb).toLocaleString('pt-BR')} kcal`
               : 'TMB × 1,27 × FL × FT'}
@@ -442,12 +486,12 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
         {/* Resumo Vazão Enteral - Padronizado Fundo Branco/Translúcido com Tom Azul Vibrante (blue-600) */}
         <div className="bg-white/90 backdrop-blur-md rounded-2xl p-2.5 sm:p-3 border border-slate-200/70 shadow-2xs hover:border-blue-400 transition group">
           <div className="flex items-center justify-between text-slate-500 mb-1">
-            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider">
               Vazão de Infusão
             </span>
             <Droplets className="w-3.5 h-3.5 text-blue-600 group-hover:scale-110 transition-transform" />
           </div>
-          <div className="text-base sm:text-lg font-black text-slate-800">
+          <div className="text-base sm:text-lg font-semibold text-slate-800">
             {vazao && vazao > 0 ? (
               <span className="text-blue-600">
                 {vazao.toFixed(1).replace('.', ',')}{' '}
@@ -457,8 +501,8 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               <span className="text-slate-300 text-sm font-medium">--</span>
             )}
           </div>
-          <div className="text-[10px] text-slate-400 truncate">
-            {vazao && vazao > 0 ? 'Taxa contínua 24h' : 'GET / 24'}
+          <div className="text-[11px] text-slate-400 truncate">
+            {vazao && vazao > 0 ? `${densidadeTexto} kcal/ml em ${horasTexto} h` : 'GET ÷ densidade ÷ horas'}
           </div>
         </div>
       </div>
@@ -474,13 +518,13 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                     1
                   </div>
                   <div>
-                    <h2 className="text-xs sm:text-sm font-black text-slate-800 tracking-tight flex items-center gap-1.5">
+                    <h2 className="text-xs sm:text-sm font-semibold text-slate-800 tracking-tight flex items-center gap-1.5">
                       Antropometria (Acamados)
-                      <span className="text-[9px] font-bold text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded-md border border-teal-200/60">
+                      <span className="text-[12px] font-bold text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded-md border border-teal-200/60">
                         Restritos ao Leito
                       </span>
                     </h2>
-                    <p className="text-[11px] text-slate-500 font-medium truncate">
+                    <p className="text-[12px] text-slate-500 font-medium truncate">
                       Estimativa de Altura e Peso integradas à TMB
                     </p>
                   </div>
@@ -489,14 +533,14 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
 
               {/* Seletor de Sexo */}
               <div className="mb-2.5">
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                <label className="block text-[12px] font-bold text-slate-700 mb-1">
                   Sexo Biológico
                 </label>
                 <div className="grid grid-cols-2 gap-1.5 bg-slate-100/80 p-1 rounded-xl">
                   <button
                     type="button"
                     onClick={() => updateData({ sexo: 'M' })}
-                    className={`py-1.5 px-2.5 rounded-lg text-xs font-black transition cursor-pointer flex items-center justify-center gap-1 ${
+                    className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1 ${
                       data.sexo === 'M'
                         ? 'bg-white text-teal-700 shadow-2xs border border-slate-200/60'
                         : 'text-slate-600 hover:text-slate-900'
@@ -507,7 +551,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                   <button
                     type="button"
                     onClick={() => updateData({ sexo: 'F' })}
-                    className={`py-1.5 px-2.5 rounded-lg text-xs font-black transition cursor-pointer flex items-center justify-center gap-1 ${
+                    className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1 ${
                       data.sexo === 'F'
                         ? 'bg-white text-teal-700 shadow-2xs border border-slate-200/60'
                         : 'text-slate-600 hover:text-slate-900'
@@ -518,10 +562,33 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                 </div>
               </div>
 
+              {/* Seletor de Etnia (escolhe a equação de Chumlea para o peso) */}
+              <div className="mb-2.5">
+                <label className="block text-[12px] font-bold text-slate-700 mb-1">
+                  Etnia <span className="font-medium text-slate-400">(equação de peso de Chumlea)</span>
+                </label>
+                <div className="grid grid-cols-2 gap-1.5 bg-slate-100/80 p-1 rounded-xl">
+                  {(['branca', 'negra'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => updateData({ etnia: opt })}
+                      className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1 ${
+                        etnia === opt
+                          ? 'bg-white text-teal-700 shadow-2xs border border-slate-200/60'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>{opt === 'branca' ? 'Branca' : 'Negra'}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Parâmetros de Entrada - 3 Colunas Lado a Lado */}
               <div className="grid grid-cols-3 gap-2 mb-2.5">
                 <div>
-                  <label className="block text-[10px] sm:text-[11px] font-bold text-slate-700 mb-1 truncate" title="Idade (anos)">
+                  <label className="block text-[11px] sm:text-[12px] font-bold text-slate-700 mb-1 truncate" title="Idade (anos)">
                     Idade <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
@@ -534,14 +601,14 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                       placeholder="Ex: 65"
                       className="w-full px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 outline-hidden transition"
                     />
-                    <span className="absolute right-2 top-2 sm:top-2.5 text-[10px] sm:text-[11px] font-bold text-slate-400 pointer-events-none">
+                    <span className="absolute right-2 top-2 sm:top-2.5 text-[11px] sm:text-[12px] font-bold text-slate-400 pointer-events-none">
                       anos
                     </span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[10px] sm:text-[11px] font-bold text-slate-700 mb-1 truncate" title="Altura do Joelho (AJ)">
+                  <label className="block text-[11px] sm:text-[12px] font-bold text-slate-700 mb-1 truncate" title="Altura do Joelho (AJ)">
                     AJ (cm) <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
@@ -552,14 +619,14 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                       placeholder="Ex: 52"
                       className="w-full px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 outline-hidden transition"
                     />
-                    <span className="absolute right-2 top-2 sm:top-2.5 text-[10px] sm:text-[11px] font-bold text-slate-400 pointer-events-none">
+                    <span className="absolute right-2 top-2 sm:top-2.5 text-[11px] sm:text-[12px] font-bold text-slate-400 pointer-events-none">
                       cm
                     </span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[10px] sm:text-[11px] font-bold text-slate-700 mb-1 truncate" title="Circunferência do Braço (CB)">
+                  <label className="block text-[11px] sm:text-[12px] font-bold text-slate-700 mb-1 truncate" title="Circunferência do Braço (CB)">
                     CB (cm) <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
@@ -570,7 +637,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                       placeholder="Ex: 28"
                       className="w-full px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 outline-hidden transition"
                     />
-                    <span className="absolute right-2 top-2 sm:top-2.5 text-[10px] sm:text-[11px] font-bold text-slate-400 pointer-events-none">
+                    <span className="absolute right-2 top-2 sm:top-2.5 text-[11px] sm:text-[12px] font-bold text-slate-400 pointer-events-none">
                       cm
                     </span>
                   </div>
@@ -583,11 +650,11 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               {/* Altura Estimada */}
               <div className="bg-teal-50/70 border border-teal-200/80 rounded-xl p-2.5 sm:p-3">
                 <div className="flex items-center justify-between mb-0.5">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-teal-900 flex items-center gap-1">
+                  <span className="text-[11px] sm:text-[12px] font-bold text-teal-900 flex items-center gap-1">
                     <Ruler className="w-3.5 h-3.5 text-teal-600" />
                     Estimativa de Altura
                   </span>
-                  <span className="text-[9px] font-mono text-teal-700 bg-white/80 px-1.5 py-0.2 rounded border border-teal-200/50">
+                  <span className="text-[12px] font-mono text-teal-700 bg-white/80 px-1.5 py-0.2 rounded border border-teal-200/50">
                     Item 1
                   </span>
                 </div>
@@ -595,11 +662,11 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                 <div className="mt-0.5">
                   {alturaEstimada && alturaEstimada > 0 ? (
                     <div>
-                      <div className="text-base sm:text-lg font-black text-teal-950">
+                      <div className="text-base sm:text-lg font-semibold text-teal-950">
                         {alturaEstimada.toFixed(1).replace('.', ',')}{' '}
                         <span className="text-xs font-bold text-teal-700">cm</span>
                       </div>
-                      <div className="text-[11px] font-bold text-teal-700/90">
+                      <div className="text-[12px] font-bold text-teal-700/90">
                         ({(alturaEstimada / 100).toFixed(2).replace('.', ',')} m)
                       </div>
                     </div>
@@ -610,9 +677,9 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                   )}
                 </div>
 
-                <div className="mt-1.5 text-[9px] sm:text-[10px] text-teal-800/80 leading-relaxed font-mono">
+                <div className="mt-1.5 text-[12px] sm:text-[11px] text-teal-800/80 leading-relaxed font-mono">
                   {data.sexo === 'M'
-                    ? '70 + (2,04 × AJ) - (0,04 × I)'
+                    ? '64,19 + (2,02 × AJ) - (0,04 × I)'
                     : '84,88 + (1,83 × AJ) - (0,24 × I)'}
                 </div>
               </div>
@@ -620,11 +687,11 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               {/* Peso Estimado */}
               <div className="bg-cyan-50/70 border border-cyan-200/80 rounded-xl p-2.5 sm:p-3">
                 <div className="flex items-center justify-between mb-0.5">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-cyan-900 flex items-center gap-1">
+                  <span className="text-[11px] sm:text-[12px] font-bold text-cyan-900 flex items-center gap-1">
                     <Weight className="w-3.5 h-3.5 text-cyan-600" />
                     Estimativa de Peso
                   </span>
-                  <span className="text-[9px] font-mono text-cyan-700 bg-white/80 px-1.5 py-0.2 rounded border border-cyan-200/50">
+                  <span className="text-[12px] font-mono text-cyan-700 bg-white/80 px-1.5 py-0.2 rounded border border-cyan-200/50">
                     Item 2
                   </span>
                 </div>
@@ -632,26 +699,30 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                 <div className="mt-0.5">
                   {pesoEstimado && pesoEstimado > 0 ? (
                     <div>
-                      <div className="text-base sm:text-lg font-black text-cyan-950">
+                      <div className="text-base sm:text-lg font-semibold text-cyan-950">
                         {pesoEstimado.toFixed(1).replace('.', ',')}{' '}
                         <span className="text-xs font-bold text-cyan-700">kg</span>
                       </div>
-                      <div className="text-[11px] font-bold text-cyan-700/90">
+                      <div className="text-[12px] font-bold text-cyan-700/90">
                         Massa corporal calculada
                       </div>
                     </div>
                   ) : (
                     <div className="text-xs font-medium text-slate-400 py-0.5">
-                      Preencha AJ e CB
+                      Preencha Idade, AJ e CB
                     </div>
                   )}
                 </div>
 
-                <div className="mt-1.5 text-[9px] sm:text-[10px] text-cyan-800/80 leading-relaxed font-mono">
-                  {data.sexo === 'M'
-                    ? '(AJ × 1,1) + (CB × 3,07) - 75,81'
-                    : '(AJ × 1,5) + (CB × 2,58) - 84,22'}
+                <div className="mt-1.5 text-[12px] sm:text-[11px] text-cyan-800/80 leading-relaxed font-mono">
+                  {chumleaFormulaTexto}
                 </div>
+                {chumleaCoefs && (
+                  <div className="text-[12px] sm:text-[11px] text-cyan-700/80 font-semibold">{chumleaGrupoTexto}</div>
+                )}
+                {chumleaAviso && (
+                  <div className="text-[12px] sm:text-[11px] text-amber-700 font-semibold mt-0.5">⚠️ {chumleaAviso}</div>
+                )}
               </div>
             </div>
           </div>
@@ -666,13 +737,13 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                     2
                   </div>
                   <div>
-                    <h2 className="text-xs sm:text-sm font-black text-slate-800 tracking-tight flex items-center gap-1.5">
+                    <h2 className="text-xs sm:text-sm font-semibold text-slate-800 tracking-tight flex items-center gap-1.5">
                       Taxa Metabólica & GET
-                      <span className="text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded-md border border-amber-200/60">
+                      <span className="text-[12px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded-md border border-amber-200/60">
                         Harris-Benedict
                       </span>
                     </h2>
-                    <p className="text-[11px] text-slate-500 font-medium truncate">
+                    <p className="text-[12px] text-slate-500 font-medium truncate">
                       Gasto energético basal, fatores clínicos e cálculo calórico
                     </p>
                   </div>
@@ -682,7 +753,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               {/* Inputs Reativos para Harris-Benedict (Peso, Altura) */}
               <div className="grid grid-cols-2 gap-2 mb-2.5">
                 <div>
-                  <label className="block text-[10px] sm:text-[11px] font-bold text-slate-700 mb-1 truncate" title="Peso para Cálculo">
+                  <label className="block text-[11px] sm:text-[12px] font-bold text-slate-700 mb-1 truncate" title="Peso para Cálculo">
                     Peso (kg) <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
@@ -693,14 +764,14 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                       placeholder={pesoEstimado ? pesoEstimado.toFixed(1).replace('.', ',') : 'Ex: 67,4'}
                       className="w-full px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 outline-hidden transition"
                     />
-                    <span className="absolute right-2 top-2 sm:top-2.5 text-[10px] sm:text-[11px] font-bold text-slate-400 pointer-events-none">
+                    <span className="absolute right-2 top-2 sm:top-2.5 text-[11px] sm:text-[12px] font-bold text-slate-400 pointer-events-none">
                       kg
                     </span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[10px] sm:text-[11px] font-bold text-slate-700 mb-1 truncate" title="Altura para Cálculo">
+                  <label className="block text-[11px] sm:text-[12px] font-bold text-slate-700 mb-1 truncate" title="Altura para Cálculo">
                     Altura (cm) <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
@@ -711,7 +782,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                       placeholder={alturaEstimada ? alturaEstimada.toFixed(1).replace('.', ',') : 'Ex: 173,7'}
                       className="w-full px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 outline-hidden transition"
                     />
-                    <span className="absolute right-2 top-2 sm:top-2.5 text-[10px] sm:text-[11px] font-bold text-slate-400 pointer-events-none">
+                    <span className="absolute right-2 top-2 sm:top-2.5 text-[11px] sm:text-[12px] font-bold text-slate-400 pointer-events-none">
                       cm
                     </span>
                   </div>
@@ -721,18 +792,18 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               {/* Resultado Parcial: TMB Basal */}
               <div className="bg-amber-50/60 border border-amber-200/80 rounded-xl p-2.5 sm:p-3 mb-2.5 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] sm:text-[11px] font-bold text-amber-900 uppercase tracking-wider block">
+                  <span className="text-[11px] sm:text-[12px] font-bold text-amber-900 uppercase tracking-wider block">
                     Taxa Metabólica Basal (TMB)
                   </span>
-                  <span className="text-[9px] sm:text-[10px] text-amber-700 font-mono">
+                  <span className="text-[12px] sm:text-[11px] text-amber-700 font-mono">
                     {data.sexo === 'M'
                       ? '66,47 + (13,75×P) + (5×A) - (6,76×I)'
-                      : '655,1 + (9,56×P) + (1,85×A) - (4,58×I)'}
+                      : '655,1 + (9,56×P) + (1,85×A) - (4,68×I)'}
                   </span>
                 </div>
                 <div className="text-right">
                   {tmb && tmb > 0 ? (
-                    <div className="text-base sm:text-lg font-black text-amber-900">
+                    <div className="text-base sm:text-lg font-semibold text-amber-900">
                       {Math.round(tmb).toLocaleString('pt-BR')}{' '}
                       <span className="text-xs font-bold text-amber-700">kcal/dia</span>
                     </div>
@@ -744,9 +815,9 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
 
               {/* CUSTOM PICKERS GLOBAIS CENTRALIZADOS: FL e FT */}
               <div className="space-y-1.5 pt-1 border-t border-slate-100">
-                <div className="text-[11px] font-bold text-slate-700 flex items-center justify-between">
+                <div className="text-[12px] font-bold text-slate-700 flex items-center justify-between">
                   <span>Fatores de Correção Clínica</span>
-                  <span className="text-[10px] font-normal text-slate-400">
+                  <span className="text-[11px] font-normal text-slate-400">
                     GET = TMB × 1,27 × FL × FT
                   </span>
                 </div>
@@ -759,14 +830,14 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                     className="w-full text-left p-2 sm:p-2.5 rounded-xl border border-slate-200 hover:border-teal-400 bg-slate-50/50 hover:bg-white transition cursor-pointer group shadow-2xs"
                   >
                     <div className="flex items-center justify-between mb-0.5">
-                      <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                      <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                         Fator Lesão (FL)
                       </span>
-                      <span className="text-xs font-black text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200">
+                      <span className="text-xs font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200">
                         {data.fatorLesao.toFixed(1).replace('.', ',')}
                       </span>
                     </div>
-                    <div className="text-xs font-extrabold text-slate-800 flex items-center justify-between">
+                    <div className="text-xs font-semibold text-slate-800 flex items-center justify-between">
                       <span className="truncate">{selectedFlItem?.label}</span>
                       <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 transition-colors shrink-0 ml-1" />
                     </div>
@@ -779,14 +850,14 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                     className="w-full text-left p-2 sm:p-2.5 rounded-xl border border-slate-200 hover:border-teal-400 bg-slate-50/50 hover:bg-white transition cursor-pointer group shadow-2xs"
                   >
                     <div className="flex items-center justify-between mb-0.5">
-                      <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                      <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                         Fator Térmico (FT)
                       </span>
-                      <span className="text-xs font-black text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200">
+                      <span className="text-xs font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200">
                         {data.fatorTermico.toFixed(1).replace('.', ',')}
                       </span>
                     </div>
-                    <div className="text-xs font-extrabold text-slate-800 flex items-center justify-between">
+                    <div className="text-xs font-semibold text-slate-800 flex items-center justify-between">
                       <span className="truncate">{selectedFtItem?.label}</span>
                       <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 transition-colors shrink-0 ml-1" />
                     </div>
@@ -799,17 +870,17 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
             <div className="mt-2.5 bg-amber-50/60 dark:bg-amber-950/20 backdrop-blur-md rounded-xl p-2.5 sm:p-3 border border-amber-200/80 dark:border-amber-500/30 shadow-2xs hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-amber-500/10 transition-all">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400 flex items-center gap-1">
+                  <span className="text-[11px] sm:text-[12px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400 flex items-center gap-1">
                     <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                     Gasto Energético Total (GET)
                   </span>
-                  <span className="text-[9px] sm:text-[10px] text-slate-500 dark:text-slate-400 font-mono block mt-0.5">
+                  <span className="text-[12px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono block mt-0.5">
                     TMB × 1,27 × {data.fatorLesao.toFixed(1).replace('.', ',')} × {data.fatorTermico.toFixed(1).replace('.', ',')}
                   </span>
                 </div>
                 <div className="text-right">
                   {get && get > 0 ? (
-                    <div className="text-lg sm:text-xl font-black text-amber-700 dark:text-amber-300">
+                    <div className="text-lg sm:text-xl font-semibold text-amber-700 dark:text-amber-300">
                       {Math.round(get).toLocaleString('pt-BR')}{' '}
                       <span className="text-xs font-bold text-amber-600 dark:text-amber-400">kcal/dia</span>
                     </div>
@@ -833,16 +904,59 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                     3
                   </div>
                   <div>
-                    <h2 className="text-xs sm:text-sm font-black text-slate-800 tracking-tight flex items-center gap-1.5">
+                    <h2 className="text-xs sm:text-sm font-semibold text-slate-800 tracking-tight flex items-center gap-1.5">
                       Taxa de Administração & Vazão
-                      <span className="text-[9px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.2 rounded-md border border-blue-200/60">
+                      <span className="text-[12px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.2 rounded-md border border-blue-200/60">
                         Enteral / 24h
                       </span>
                     </h2>
-                    <p className="text-[11px] text-slate-500 font-medium truncate">
+                    <p className="text-[12px] text-slate-500 font-medium truncate">
                       Velocidade de infusão contínua em bomba
                     </p>
                   </div>
+                </div>
+              </div>
+
+              {/* Densidade calórica da fórmula e horas de infusão */}
+              <div className="grid grid-cols-2 gap-2 mb-2.5">
+                <div>
+                  <label className="block text-[11px] sm:text-[12px] font-bold text-slate-700 mb-1">
+                    Densidade da fórmula
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={data.densidade ?? '1,0'}
+                      onChange={(e) => updateData({ densidade: e.target.value })}
+                      placeholder="Ex: 1,5"
+                      className="w-full px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-hidden transition"
+                    />
+                    <span className="absolute right-2 top-2 sm:top-2.5 text-[11px] sm:text-[12px] font-bold text-slate-400 pointer-events-none">
+                      kcal/ml
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] sm:text-[12px] font-bold text-slate-700 mb-1">
+                    Horas de infusão/dia
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={data.horasInfusao ?? '24'}
+                      onChange={(e) => updateData({ horasInfusao: e.target.value })}
+                      placeholder="Ex: 22"
+                      className="w-full px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-hidden transition"
+                    />
+                    <span className="absolute right-2 top-2 sm:top-2.5 text-[11px] sm:text-[12px] font-bold text-slate-400 pointer-events-none">
+                      h
+                    </span>
+                  </div>
+                  {(horasNum <= 0 || horasNum > 24) && (
+                    <div className="text-[11px] text-rose-600 font-semibold mt-0.5">Use de 1 a 24 horas.</div>
+                  )}
                 </div>
               </div>
 
@@ -850,11 +964,11 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               <div className="bg-blue-50/80 dark:bg-blue-950/20 border border-blue-200/90 dark:border-blue-800/60 rounded-2xl p-3 sm:p-3.5 relative overflow-hidden">
                 <div className="grid grid-cols-2 gap-2 items-center">
                   <div className="min-w-0">
-                    <span className="text-[10px] sm:text-[11px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1 truncate">
+                    <span className="text-[11px] sm:text-[12px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1 truncate">
                       <Droplets className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                       Vazão Horária
                     </span>
-                    <div className="text-xl sm:text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5 truncate">
+                    <div className="text-xl sm:text-2xl font-semibold text-blue-600 dark:text-blue-400 mt-0.5 truncate">
                       {vazao && vazao > 0 ? (
                         <span>
                           {vazao.toFixed(1).replace('.', ',')}{' '}
@@ -868,32 +982,32 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                         </span>
                       )}
                     </div>
-                    <div className="text-[9px] sm:text-[10px] text-blue-600/80 font-mono truncate">
-                      Fórmula: GET ÷ 24h
+                    <div className="text-[12px] sm:text-[11px] text-blue-600/80 font-mono truncate">
+                      GET ÷ {densidadeTexto} ÷ {horasTexto}h
                     </div>
                   </div>
 
                   {vazao && vazao > 0 ? (
                     <div className="bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-800 rounded-xl p-2 sm:p-2.5 text-right shrink-0 shadow-2xs">
-                      <div className="text-[9px] sm:text-[10px] text-blue-600 dark:text-blue-400 uppercase font-bold truncate">
-                        Volume Total 24h
+                      <div className="text-[12px] sm:text-[11px] text-blue-600 dark:text-blue-400 uppercase font-bold truncate">
+                        Volume Total/dia
                       </div>
-                      <div className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                        {Math.round(vazao * 24).toLocaleString('pt-BR')} ml
+                      <div className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white truncate">
+                        {Math.round(volumeDia || 0).toLocaleString('pt-BR')} ml
                       </div>
-                      <div className="text-[8px] sm:text-[9px] text-slate-500 truncate">
-                        Dieta normocalórica
+                      <div className="text-[11px] sm:text-[12px] text-slate-500 truncate">
+                        {densidadeTexto} kcal/ml
                       </div>
                     </div>
                   ) : (
                     <div className="bg-white/80 dark:bg-slate-900/60 border border-blue-100 dark:border-blue-900 rounded-xl p-2 sm:p-2.5 text-right shrink-0">
-                      <div className="text-[9px] sm:text-[10px] text-slate-400 uppercase font-bold truncate">
+                      <div className="text-[12px] sm:text-[11px] text-slate-400 uppercase font-bold truncate">
                         Volume Total
                       </div>
                       <div className="text-xs sm:text-sm font-medium text-slate-400 truncate">
                         -- ml/dia
                       </div>
-                      <div className="text-[8px] sm:text-[9px] text-slate-400 truncate">
+                      <div className="text-[11px] sm:text-[12px] text-slate-400 truncate">
                         Normocalórica
                       </div>
                     </div>
@@ -904,26 +1018,26 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
 
             {/* Distribuição por Fracionamento */}
             <div className="mt-2.5 pt-2.5 border-t border-slate-100">
-              <div className="text-[11px] font-bold text-slate-700 mb-1.5">
+              <div className="text-[12px] font-bold text-slate-700 mb-1.5">
                 Sugestão de Programação em Bomba de Infusão:
               </div>
               <div className="grid grid-cols-3 gap-1.5 text-center">
                 <div className="bg-slate-50 p-1.5 sm:p-2 rounded-xl border border-slate-200/60">
-                  <div className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase">Em 12 Horas</div>
-                  <div className="text-xs font-extrabold text-slate-800">
-                    {vazao && vazao > 0 ? `${Math.round(vazao * 12)} ml` : '--'}
+                  <div className="text-[12px] sm:text-[11px] font-bold text-slate-500 uppercase">Em 12 Horas</div>
+                  <div className="text-xs font-semibold text-slate-800">
+                    {vazao && vazao > 0 ? `${Math.round(vazao * Math.min(12, horasNum))} ml` : '--'}
                   </div>
                 </div>
                 <div className="bg-slate-50 p-1.5 sm:p-2 rounded-xl border border-slate-200/60">
-                  <div className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase">Em 18 Horas</div>
-                  <div className="text-xs font-extrabold text-slate-800">
-                    {vazao && vazao > 0 ? `${Math.round(vazao * 18)} ml` : '--'}
+                  <div className="text-[12px] sm:text-[11px] font-bold text-slate-500 uppercase">Em 6 Horas</div>
+                  <div className="text-xs font-semibold text-slate-800">
+                    {vazao && vazao > 0 ? `${Math.round(vazao * Math.min(6, horasNum))} ml` : '--'}
                   </div>
                 </div>
                 <div className="bg-blue-50 p-1.5 sm:p-2 rounded-xl border border-blue-200/60">
-                  <div className="text-[9px] sm:text-[10px] font-bold text-blue-700 uppercase">Em 24 Horas</div>
-                  <div className="text-xs font-extrabold text-blue-900">
-                    {vazao && vazao > 0 ? `${Math.round(vazao * 24)} ml` : '--'}
+                  <div className="text-[12px] sm:text-[11px] font-bold text-blue-700 uppercase">Total ({horasTexto}h)</div>
+                  <div className="text-xs font-semibold text-blue-900">
+                    {vazao && vazao > 0 ? `${Math.round(volumeDia || 0)} ml` : '--'}
                   </div>
                 </div>
               </div>
@@ -960,7 +1074,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
       <div className="bg-white/90 backdrop-blur-xl border border-slate-200/80 rounded-2xl p-2.5 sm:p-3 flex flex-col sm:flex-row items-center justify-between gap-2 shadow-xs">
         <div className="flex items-center gap-2 text-slate-600 text-xs">
           <Info className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-          <span className="text-[11px] sm:text-xs">
+          <span className="text-[12px] sm:text-xs">
             Todos os cálculos clínicos operam em cadeia e reagem instantaneamente às suas alterações.
           </span>
         </div>
@@ -969,10 +1083,10 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
           <button
             type="button"
             onClick={handleCopySummary}
-            className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-xl text-xs font-black transition active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
+            className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-xl text-xs font-semibold transition active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
               copied
-                ? 'bg-emerald-600 text-white shadow-emerald-600/20'
-                : 'bg-teal-600 hover:bg-teal-700 text-white shadow-teal-600/20'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-teal-600 hover:bg-teal-700 text-white'
             }`}
           >
             {copied ? (
@@ -1012,7 +1126,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                     FL
                   </div>
                   <div>
-                    <h3 className="text-base font-black text-slate-800 tracking-tight">
+                    <h3 className="text-base font-semibold text-slate-800 tracking-tight">
                       Selecionar Fator Lesão (FL)
                     </h3>
                     <p className="text-xs text-slate-500 font-medium">
@@ -1050,21 +1164,21 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span
-                            className={`text-xs sm:text-sm font-extrabold ${
+                            className={`text-xs sm:text-sm font-semibold ${
                               isSelected ? 'text-teal-950' : 'text-slate-800'
                             }`}
                           >
                             {item.label}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                        <p className="text-[12px] text-slate-500 mt-0.5 leading-relaxed">
                           {item.desc}
                         </p>
                       </div>
 
                       <div className="shrink-0 flex items-center gap-2">
                         <span
-                          className={`text-xs sm:text-sm font-mono font-black px-2.5 py-1 rounded-xl ${
+                          className={`text-xs sm:text-sm font-mono font-semibold px-2.5 py-1 rounded-xl ${
                             isSelected
                               ? 'bg-teal-600 text-white'
                               : 'bg-slate-100 text-slate-700'
@@ -1115,7 +1229,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                     FT
                   </div>
                   <div>
-                    <h3 className="text-base font-black text-slate-800 tracking-tight">
+                    <h3 className="text-base font-semibold text-slate-800 tracking-tight">
                       Selecionar Fator Térmico (FT)
                     </h3>
                     <p className="text-xs text-slate-500 font-medium">
@@ -1153,21 +1267,21 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span
-                            className={`text-xs sm:text-sm font-extrabold ${
+                            className={`text-xs sm:text-sm font-semibold ${
                               isSelected ? 'text-amber-950' : 'text-slate-800'
                             }`}
                           >
                             {item.label}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                        <p className="text-[12px] text-slate-500 mt-0.5 leading-relaxed">
                           {item.desc}
                         </p>
                       </div>
 
                       <div className="shrink-0 flex items-center gap-2">
                         <span
-                          className={`text-xs sm:text-sm font-mono font-black px-2.5 py-1 rounded-xl ${
+                          className={`text-xs sm:text-sm font-mono font-semibold px-2.5 py-1 rounded-xl ${
                             isSelected
                               ? 'bg-amber-600 text-white'
                               : 'bg-slate-100 text-slate-700'

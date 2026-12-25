@@ -1,5 +1,6 @@
 import React from 'react';
 import { TrendingDown, TrendingUp, LineChart as ChartIcon } from 'lucide-react';
+import { parseNum } from '../lib/utils';
 
 interface ChartPoint {
   date: string;
@@ -15,7 +16,7 @@ interface SimpleLineChartProps {
 
 export const SimpleLineChart: React.FC<SimpleLineChartProps> = ({ data, dataKey, color, label }) => {
   const validData = data.filter(
-    (d) => d[dataKey] !== undefined && d[dataKey] !== '' && !isNaN(parseFloat(d[dataKey]))
+    (d) => d[dataKey] !== undefined && d[dataKey] !== '' && !isNaN(parseNum(d[dataKey]))
   );
 
   if (validData.length < 2) {
@@ -38,13 +39,13 @@ export const SimpleLineChart: React.FC<SimpleLineChartProps> = ({ data, dataKey,
   const paddingTop = 25;
   const paddingBottom = 25;
 
-  const values = validData.map((d) => parseFloat(d[dataKey]));
+  const values = validData.map((d) => parseNum(d[dataKey]));
   const min = Math.min(...values);
   const max = Math.max(...values);
   const range = max - min === 0 ? 1 : max - min;
 
   const points = validData.map((d, i) => {
-    const val = parseFloat(d[dataKey]);
+    const val = parseNum(d[dataKey]);
     const x = paddingX + (i * (width - 2 * paddingX)) / (validData.length - 1);
     const y = height - paddingBottom - ((val - min) / range) * (height - paddingTop - paddingBottom);
     return { x, y, val, date: d.date };
@@ -63,12 +64,12 @@ export const SimpleLineChart: React.FC<SimpleLineChartProps> = ({ data, dataKey,
       <div className="flex justify-between items-center mb-4">
         <div>
           <h4 className="font-bold text-gray-800 text-sm">{label}</h4>
-          <p className="text-[11px] text-gray-400 font-medium mt-0.5">
+          <p className="text-[12px] text-gray-400 font-medium mt-0.5">
             {validData.length} registros no prontuário
           </p>
         </div>
         <div
-          className={`flex items-center text-xs font-black px-2.5 py-1 rounded-lg border ${
+          className={`flex items-center text-xs font-semibold px-2.5 py-1 rounded-lg border ${
             isPositive
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
               : 'bg-amber-50 text-amber-700 border-amber-200'
@@ -147,7 +148,7 @@ export const SimpleLineChart: React.FC<SimpleLineChartProps> = ({ data, dataKey,
         </svg>
       </div>
 
-      <div className="flex justify-between text-[10px] text-gray-400 mt-2 px-2 font-semibold uppercase tracking-wider">
+      <div className="flex justify-between text-[11px] text-gray-400 mt-2 px-2 font-semibold uppercase tracking-wider">
         <span>
           {new Date(validData[0].date).toLocaleDateString('pt-PT', {
             day: '2-digit',

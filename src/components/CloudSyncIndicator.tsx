@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Cloud, CloudCheck, CloudOff, RefreshCw } from 'lucide-react';
-import { useFirestoreSyncStatus } from '../hooks/useFirestoreData';
+import { useSyncStatus } from '../hooks/useData';
 import { CloudSyncModal } from './CloudSyncModal';
 
 interface CloudSyncIndicatorProps {
@@ -9,7 +9,7 @@ interface CloudSyncIndicatorProps {
 }
 
 export const CloudSyncIndicator: React.FC<CloudSyncIndicatorProps> = ({ className = '' }) => {
-  const { status, isSyncing } = useFirestoreSyncStatus();
+  const { status, isSyncing } = useSyncStatus();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const isSaving = isSyncing || status === 'connecting';
@@ -30,7 +30,7 @@ export const CloudSyncIndicator: React.FC<CloudSyncIndicatorProps> = ({ classNam
         } ${className}`}
         title={
           isSuccess
-            ? 'Salvo com sucesso no Firebase Firestore • Clique para ver os últimos 5 salvamentos'
+            ? 'Salvo com sucesso na nuvem (Supabase) • Clique para ver os últimos 5 salvamentos'
             : isSaving
             ? 'Salvando dados na nuvem... • Clique para ver detalhes'
             : 'Houve algum erro e a sincronização não está ativa • Clique para verificar'

@@ -1,33 +1,38 @@
 import React, { useState, useMemo } from 'react';
+import { motion } from 'motion/react';
 import {
-  FilePlus,
-  MessageSquare,
-  UtensilsCrossed,
   Calendar,
-  Clock,
   ArrowRight,
-  ClipboardList,
-  User,
   Users,
-  ChevronRight,
   ChevronDown,
-  Eye,
-  FileText,
-  Activity,
-  HeartPulse,
   Calculator,
   Pin,
   ArrowUpDown,
   Trash2,
+  Plus,
+  MessageCircle,
+  UtensilsCrossed,
+  Search,
+  ChevronRight,
 } from 'lucide-react';
 import { Appointment, ReportRecord, ChatMessage } from '../types';
-import { calculateIMC } from '../lib/utils';
+import { calculateIMC, localDateISO } from '../lib/utils';
 import { PatientFullReportModal } from './PatientFullReportModal';
 import { HistoryDropdown } from './HistoryDropdown';
 import { CustomDatePicker } from './CustomDatePicker';
 import { ConfirmModal } from './ConfirmModal';
 import { togglePinnedPatientCode, dataStore } from '../services/storage';
-import { usePinnedPatientCodes, useRecipes } from '../hooks/useFirestoreData';
+import { usePinnedPatientCodes, useRecipes, useAuth } from '../hooks/useData';
+import { getCategoryStyle } from '../lib/agendaCategories';
+
+const EASE = [0.22, 1, 0.36, 1] as const;
+
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'Bom dia';
+  if (h < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
 
 export interface NutriDashboardProps {
   reports: ReportRecord[];
@@ -55,60 +60,6 @@ interface DashboardPatientGroup {
   history: ReportRecord[];
 }
 
-interface AgendaCategoryConfig {
-  name: string;
-  colorClass: string;
-  bgClass: string;
-  borderClass: string;
-}
-
-const DASHBOARD_AGENDA_CATEGORIES: AgendaCategoryConfig[] = [
-  {
-    name: 'Santa Casa',
-    colorClass: 'text-sky-700',
-    bgClass: 'bg-sky-50',
-    borderClass: 'border-sky-200',
-  },
-  {
-    name: 'Visita Particular',
-    colorClass: 'text-emerald-700',
-    bgClass: 'bg-emerald-50',
-    borderClass: 'border-emerald-200',
-  },
-  {
-    name: 'Lazer / Pessoal',
-    colorClass: 'text-purple-700',
-    bgClass: 'bg-purple-50',
-    borderClass: 'border-purple-200',
-  },
-  {
-    name: 'Compromisso Diverso',
-    colorClass: 'text-amber-700',
-    bgClass: 'bg-amber-50',
-    borderClass: 'border-amber-200',
-  },
-  {
-    name: 'Outro / Personalizado',
-    colorClass: 'text-indigo-700',
-    bgClass: 'bg-indigo-50',
-    borderClass: 'border-indigo-200',
-  },
-];
-
-const getDashboardCategoryStyle = (typeStr: string) => {
-  if (typeStr === 'Consulta Qualisan' || typeStr === 'Santa Casa') {
-    return DASHBOARD_AGENDA_CATEGORIES[0];
-  }
-  return (
-    DASHBOARD_AGENDA_CATEGORIES.find((c) => c.name === typeStr) || {
-      name: typeStr,
-      colorClass: 'text-indigo-700',
-      bgClass: 'bg-indigo-50',
-      borderClass: 'border-indigo-200',
-    }
-  );
-};
-
 export const NutriDashboard: React.FC<NutriDashboardProps> = ({
   reports,
   agenda,
@@ -127,6 +78,8 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
   onNavigateToChat,
 }) => {
   const { recipes } = useRecipes();
+  const auth = useAuth();
+  const [search, setSearch] = useState('');
   const [selectedModalReport, setSelectedModalReport] = useState<ReportRecord | null>(null);
   const [selectedReportIdByPatient, setSelectedReportIdByPatient] = useState<Record<string, string>>({});
   const [reportToDelete, setReportToDelete] = useState<string | null>(null);
@@ -142,14 +95,14 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
   };
 
   const SORT_OPTIONS: { id: 'recent' | 'alpha' | 'oldest' | 'priority'; label: string }[] = [
-    { id: 'recent', label: 'Data de Adição (Mais Recentes)' },
-    { id: 'alpha', label: 'Ordem Alfabética (A-Z)' },
-    { id: 'oldest', label: 'Data de Adição (Mais Antigos)' },
-    { id: 'priority', label: 'Prioridade / Mensagens Não Lidas' },
+    { id: 'recent', label: 'Mais recentes' },
+    { id: 'alpha', label: 'Nome (A–Z)' },
+    { id: 'oldest', label: 'Mais antigos' },
+    { id: 'priority', label: 'Mensagens não lidas' },
   ];
 
   // Date filter for Dashboard Agenda Integrada widget
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = localDateISO();
   const [agendaFilterDate, setAgendaFilterDate] = useState(todayStr);
 
   // Group unique patients
@@ -223,214 +176,114 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
           return !hasNutriReply;
         }).length;
 
+  const visiblePatients = search.trim()
+    ? sortedPatients.filter((p) =>
+        `${p.name} ${p.code}`.toLowerCase().includes(search.trim().toLowerCase())
+      )
+    : sortedPatients;
+  const todayCount = agenda.filter((a) => a.date === todayStr).length;
+  const firstName = (auth.professional?.displayName || auth.professional?.fullName || '').trim();
+  const dateLabel = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  const STATS = [
+    { label: 'Pacientes', value: uniquePatients.length, hint: `${reports.length} ${reports.length === 1 ? 'consulta registrada' : 'consultas registradas'}`, icon: Users, onClick: onViewPatients },
+    { label: 'Hoje na agenda', value: todayCount, hint: todayCount === 1 ? 'compromisso' : 'compromissos', icon: Calendar, onClick: onViewAgenda },
+    { label: 'Mensagens', value: pendingMessages, hint: pendingMessages === 1 ? 'aguardando resposta' : 'aguardando resposta', icon: MessageCircle, onClick: onViewChat, highlight: pendingMessages > 0 },
+    { label: 'Receitas salvas', value: recipes.length, hint: 'no seu acervo', icon: UtensilsCrossed, onClick: onViewKitchen },
+  ];
+
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-1 sm:pt-1.5 pb-8 space-y-2.5 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out">
-      {/* Sleek Clinical Header - Single Horizontal Line */}
-      <header className="flex items-center justify-between pb-0.5">
-        <div className="flex items-center gap-2 sm:gap-2.5">
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-emerald-100/90 text-emerald-700 flex items-center justify-center shadow-2xs border border-emerald-200/60 shrink-0">
-            <HeartPulse className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </div>
-          <h1 className="text-sm sm:text-base font-black text-slate-800 tracking-tight flex items-center gap-1.5 sm:gap-2 flex-wrap">
-            <span>Painel Clínico Integrado</span>
-            <span className="text-slate-300 font-normal select-none">•</span>
-            <span className="text-emerald-700 font-bold text-xs sm:text-sm">Dra. Maria Eduarda</span>
+    <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 sm:pt-10">
+      {/* Saudação */}
+      <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }}>
+          <p className="text-[14px] text-slate-500 first-letter:uppercase">{dateLabel}</p>
+          <h1 className="font-display mt-1 text-[34px] leading-tight text-ink sm:text-[42px]">
+            {greeting()}
+            {firstName ? <>, <span className="text-brand-700">{firstName}</span></> : null}
           </h1>
-        </div>
+        </motion.div>
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.08, ease: EASE }}
+          className="flex gap-2"
+        >
+          <button onClick={onViewCalculator} className="btn-secondary">
+            <Calculator className="h-4 w-4" /> Calculadora
+          </button>
+          <button onClick={onNewConsultation} className="btn-primary">
+            <Plus className="h-4 w-4" /> Nova consulta
+          </button>
+        </motion.div>
       </header>
 
-      {/* Grid dos 5 Cards de Ações Rápidas: 1 Única Linha Ultra-Compacta em todas as telas (grid-cols-5) */}
-      <section className="grid grid-cols-5 gap-1 sm:gap-2.5 w-full">
-        {/* Card 1: Ficha Clínica (Tom Esmeralda/Verde) */}
-        <button
-          onClick={onNewConsultation}
-          className="bg-gradient-to-br from-emerald-600 to-emerald-700 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl text-white shadow-xs shadow-emerald-600/20 relative overflow-hidden group cursor-pointer text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] flex flex-col justify-between min-h-[72px] sm:min-h-[82px]"
-        >
-          <div className="absolute -right-1.5 -bottom-1.5 opacity-15 group-hover:scale-110 transition-transform pointer-events-none">
-            <FilePlus className="w-10 h-10 sm:w-12 sm:h-12" />
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-0.5">
-              <span className="text-emerald-100 text-[9px] sm:text-[11px] font-bold uppercase tracking-wider truncate">
-                Ficha
-              </span>
-              <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-white/20 flex items-center justify-center text-white shrink-0">
-                <FilePlus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-              </div>
+      {/* Números do consultório */}
+      <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {STATS.map((st, i) => (
+          <motion.button
+            key={st.label}
+            onClick={st.onClick}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.1 + i * 0.05, ease: EASE }}
+            whileHover={{ y: -2 }}
+            className="card group relative p-5 text-left transition-shadow hover:shadow-md"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[13px] text-slate-500">{st.label}</span>
+              <st.icon className={`h-4 w-4 ${st.highlight ? 'text-copper-600' : 'text-slate-300 group-hover:text-brand-600'} transition-colors`} />
             </div>
-            <div className="text-base sm:text-xl font-black tracking-tight leading-tight">
-              +{reports.length}
+            <div className={`tabular font-display mt-3 text-[34px] leading-none ${st.highlight ? 'text-copper-700' : 'text-ink'}`}>
+              {st.value}
             </div>
-          </div>
-          <div className="mt-0.5 flex items-center justify-between">
-            <span className="text-[8px] sm:text-[10px] bg-white/20 hover:bg-white/30 px-1.5 py-0.2 rounded font-bold truncate">
-              Prescrever →
-            </span>
-          </div>
-        </button>
-
-        {/* Card 2: Pacientes & Mensagens (Tom Azul/Celeste) */}
-        <button
-          onClick={onViewPatients}
-          className="bg-gradient-to-br from-sky-600 to-blue-600 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl text-white shadow-xs shadow-sky-600/20 relative overflow-hidden group cursor-pointer text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] flex flex-col justify-between min-h-[72px] sm:min-h-[82px]"
-        >
-          <div className="absolute -right-1.5 -bottom-1.5 opacity-15 group-hover:scale-110 transition-transform pointer-events-none">
-            <Users className="w-10 h-10 sm:w-12 sm:h-12" />
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-0.5">
-              <span className="text-sky-100 text-[9px] sm:text-[11px] font-bold uppercase tracking-wider truncate">
-                Pacientes
-              </span>
-              <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-white/20 flex items-center justify-center text-white shrink-0">
-                <Users className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-              </div>
-            </div>
-            <div className="text-base sm:text-xl font-black tracking-tight leading-tight flex items-center gap-1">
-              {uniquePatients.length}
-              {pendingMessages > 0 && (
-                <span className="bg-rose-500 text-white text-[9px] px-1.5 py-0.2 rounded-full font-black animate-pulse">
-                  +{pendingMessages}
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="mt-0.5 flex items-center justify-between">
-            <span className="text-[8px] sm:text-[10px] bg-white/20 hover:bg-white/30 px-1.5 py-0.2 rounded font-bold truncate">
-              {pendingMessages > 0 ? `${pendingMessages} pend.` : 'Painel →'}
-            </span>
-          </div>
-        </button>
-
-        {/* Card 3: Receitas (Tom Âmbar/Laranja) */}
-        <button
-          onClick={onViewKitchen}
-          className="bg-gradient-to-br from-amber-500 to-orange-600 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl text-white shadow-xs shadow-amber-500/20 relative overflow-hidden group cursor-pointer text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] flex flex-col justify-between min-h-[72px] sm:min-h-[82px]"
-        >
-          <div className="absolute -right-1.5 -bottom-1.5 opacity-15 group-hover:scale-110 transition-transform pointer-events-none">
-            <UtensilsCrossed className="w-10 h-10 sm:w-12 sm:h-12" />
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-0.5">
-              <span className="text-amber-100 text-[9px] sm:text-[11px] font-bold uppercase tracking-wider truncate">
-                Receitas
-              </span>
-              <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-white/20 flex items-center justify-center text-white shrink-0">
-                <UtensilsCrossed className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-              </div>
-            </div>
-            <div className="text-base sm:text-xl font-black tracking-tight leading-tight">
-              {recipes.length}
-            </div>
-          </div>
-          <div className="mt-0.5 flex items-center justify-between">
-            <span className="text-[8px] sm:text-[10px] bg-white/20 hover:bg-white/30 px-1.5 py-0.2 rounded font-bold truncate">
-              {recipes.length === 1 ? '1 salva' : `${recipes.length} salvas`} →
-            </span>
-          </div>
-        </button>
-
-        {/* Card 4: Agenda (Tom Violeta/Roxo) */}
-        <button
-          onClick={onViewAgenda}
-          className="bg-gradient-to-br from-indigo-600 to-purple-600 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl text-white shadow-xs shadow-indigo-600/20 relative overflow-hidden group cursor-pointer text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] flex flex-col justify-between min-h-[72px] sm:min-h-[82px]"
-        >
-          <div className="absolute -right-1.5 -bottom-1.5 opacity-15 group-hover:scale-110 transition-transform pointer-events-none">
-            <Calendar className="w-10 h-10 sm:w-12 sm:h-12" />
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-0.5">
-              <span className="text-indigo-100 text-[9px] sm:text-[11px] font-bold uppercase tracking-wider truncate">
-                Agenda
-              </span>
-              <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-white/20 flex items-center justify-center text-white shrink-0">
-                <Calendar className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-              </div>
-            </div>
-            <div className="text-base sm:text-xl font-black tracking-tight leading-tight">
-              {agenda.filter((a) => a.date === todayStr).length} hoje
-            </div>
-          </div>
-          <div className="mt-0.5 flex items-center justify-between">
-            <span className="text-[8px] sm:text-[10px] bg-white/20 hover:bg-white/30 px-1.5 py-0.2 rounded font-bold truncate">
-              Ver →
-            </span>
-          </div>
-        </button>
-
-        {/* Card 5: Calculadora Nutricional (Tom Teal / Petróleo #0d9488) */}
-        <button
-          onClick={onViewCalculator}
-          className="bg-gradient-to-br from-teal-600 to-cyan-700 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl text-white shadow-xs shadow-teal-600/20 relative overflow-hidden group cursor-pointer text-left transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] flex flex-col justify-between min-h-[72px] sm:min-h-[82px]"
-        >
-          <div className="absolute -right-1.5 -bottom-1.5 opacity-15 group-hover:scale-110 transition-transform pointer-events-none">
-            <Calculator className="w-10 h-10 sm:w-12 sm:h-12" />
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-0.5">
-              <span className="text-teal-100 text-[9px] sm:text-[11px] font-bold uppercase tracking-wider truncate">
-                Cálculos
-              </span>
-              <div className="w-4 h-4 sm:w-5 sm:h-5 rounded bg-white/20 flex items-center justify-center text-white shrink-0">
-                <Calculator className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-              </div>
-            </div>
-            <div className="text-base sm:text-xl font-black tracking-tight leading-tight">
-              Clínica
-            </div>
-          </div>
-          <div className="mt-0.5 flex items-center justify-between">
-            <span className="text-[8px] sm:text-[10px] bg-white/20 hover:bg-white/30 px-1.5 py-0.2 rounded font-bold truncate">
-              Calcular →
-            </span>
-          </div>
-        </button>
+            <div className="mt-2 text-[12.5px] text-slate-400">{st.hint}</div>
+          </motion.button>
+        ))}
       </section>
 
-      {/* Main Content Split: Card "Prontuários" vs "Agenda Integrada" */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
-        {/* Left / Main Column: Card "Prontuários" (8 cols) */}
-        <div className="lg:col-span-8 bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 shadow-xs flex flex-col space-y-3">
-          {/* Header do Card com Título e Ações na Mesma Linha */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-slate-100">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shadow-2xs shrink-0">
-                <ClipboardList className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              </div>
-              <h2 className="text-sm sm:text-base font-black text-slate-900 truncate">
-                Prontuários
-              </h2>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
-                {uniquePatients.length} {uniquePatients.length === 1 ? 'paciente' : 'pacientes'}
-              </span>
+      <section className="mt-6 grid items-start gap-4 lg:grid-cols-12">
+        {/* Pacientes */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.2, ease: EASE }}
+          className="card lg:col-span-8"
+        >
+          <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-[17px] font-semibold tracking-tight text-ink">Pacientes</h2>
+              <span className="tabular text-[13px] text-slate-400">{uniquePatients.length}</span>
             </div>
-
-            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-              {/* Seletor Customizado de Ordenação (Custom Dropdown) */}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 sm:w-56 sm:flex-none">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar paciente"
+                  className="field py-2 pl-9 text-[13px]"
+                />
+              </div>
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setIsSortOpen(!isSortOpen)}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/70 dark:bg-slate-800/70 hover:bg-slate-100/90 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 text-[11px] font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
-                  title="Ordenar prontuários"
+                  className="btn-secondary px-3 py-2 text-[13px]"
+                  title="Ordenar"
                 >
-                  <ArrowUpDown className="w-3 h-3 text-slate-500" />
-                  <span className="truncate max-w-[140px]">
-                    {SORT_OPTIONS.find((s) => s.id === sortOption)?.label.split('(')[0].trim()}
-                  </span>
-                  <ChevronDown className="w-3 h-3 text-slate-400" />
+                  <ArrowUpDown className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{SORT_OPTIONS.find((o) => o.id === sortOption)?.label}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                 </button>
-
                 {isSortOpen && (
                   <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setIsSortOpen(false)}
-                    />
-                    <div className="absolute right-0 top-full mt-1.5 w-60 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xl py-1.5 z-40 animate-in fade-in zoom-in-95 duration-150">
-                      <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 mb-1">
-                        Ordenar Por
-                      </div>
+                    <div className="fixed inset-0 z-30" onClick={() => setIsSortOpen(false)} />
+                    <motion.div
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="absolute right-0 top-full z-40 mt-2 w-56 rounded-2xl bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5"
+                    >
                       {SORT_OPTIONS.map((opt) => (
                         <button
                           key={opt.id}
@@ -439,266 +292,177 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
                             setSortOption(opt.id);
                             setIsSortOpen(false);
                           }}
-                          className={`w-full text-left px-3 py-2 text-xs font-semibold flex items-center justify-between transition cursor-pointer ${
-                            sortOption === opt.id
-                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-bold'
-                              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13px] transition ${
+                            sortOption === opt.id ? 'bg-brand-50 text-brand-800' : 'text-slate-700 hover:bg-slate-50'
                           }`}
                         >
-                          <span>{opt.label}</span>
-                          {sortOption === opt.id && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                          )}
+                          {opt.label}
+                          {sortOption === opt.id && <span className="h-1.5 w-1.5 rounded-full bg-brand-600" />}
                         </button>
                       ))}
-                    </div>
+                    </motion.div>
                   </>
                 )}
               </div>
-
-              <button
-                onClick={onNewConsultation}
-                className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold border border-emerald-200 transition cursor-pointer active:scale-95 whitespace-nowrap shadow-2xs"
-              >
-                + Nova Prescrição
-              </button>
-
-              {/* Botão Ver Todos com Glassmorphism Refinado */}
-              <button
-                onClick={onViewPatients}
-                className="bg-white/60 dark:bg-slate-800/60 backdrop-blur-md border border-slate-200/80 dark:border-white/10 hover:bg-emerald-500/10 hover:border-emerald-500/30 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 shadow-2xs cursor-pointer active:scale-95 whitespace-nowrap flex items-center gap-1 group"
-              >
-                <span>Ver Todos</span>
-                <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-              </button>
             </div>
           </div>
 
-          {/* Lista Compacta de Pacientes com Seletor de Histórico Customizado */}
           {sortedPatients.length === 0 ? (
-            <div className="py-8 text-center bg-slate-50 rounded-2xl border border-slate-100 text-slate-400">
-              <p className="text-xs font-bold">Nenhum prontuário emitido ainda</p>
-              <p className="text-[11px] text-slate-400 mt-1">
-                Clique em &quot;+ Nova Prescrição&quot; para iniciar o primeiro atendimento
+            <div className="px-6 py-16 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-700">
+                <Users className="h-5 w-5" />
+              </div>
+              <h3 className="font-display mt-4 text-xl text-ink">Seu primeiro paciente começa aqui</h3>
+              <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
+                Registre uma consulta para criar o prontuário e o acesso do paciente ao portal.
               </p>
+              <button onClick={onNewConsultation} className="btn-primary mt-6">
+                <Plus className="h-4 w-4" /> Nova consulta
+              </button>
             </div>
+          ) : visiblePatients.length === 0 ? (
+            <p className="px-6 py-12 text-center text-sm text-slate-500">Nenhum paciente encontrado para “{search}”.</p>
           ) : (
-            <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-              {sortedPatients.map((patient) => {
+            <ul className="max-h-[480px] divide-y divide-slate-100 overflow-y-auto">
+              {visiblePatients.map((patient) => {
                 const selectedId = selectedReportIdByPatient[patient.code];
-                const activeReport =
-                  patient.history.find((r) => r.id === selectedId) || patient.latestReport;
+                const activeReport = patient.history.find((r) => r.id === selectedId) || patient.latestReport;
                 const imc = calculateIMC(activeReport.formData.peso, activeReport.formData.altura);
                 const isPinned = pinnedCodes.includes(patient.code.toUpperCase());
+                const unread = messages.filter(
+                  (m) => m.patientCode.toUpperCase() === patient.code.toUpperCase() && m.sender === 'patient' && !m.read
+                ).length;
 
                 return (
-                  <div
-                    key={patient.code}
-                    className={`p-2.5 sm:p-3 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 group ${
-                      isPinned
-                        ? 'bg-amber-50/40 hover:bg-amber-50/70 border-amber-200/90 shadow-2xs'
-                        : 'bg-white hover:bg-slate-50 border-slate-200/90 hover:border-emerald-300 hover:shadow-xs'
-                    }`}
-                  >
-                    {/* Info Esquerda */}
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <li key={patient.code} className="group flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center">
+                    <button className="flex min-w-0 flex-1 items-center gap-3.5 text-left" onClick={() => setSelectedModalReport(activeReport)}>
                       <div className="relative">
-                        <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 transition-transform">
-                          {patient.name.charAt(0)}
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[14px] font-semibold text-brand-800">
+                          {patient.name.trim().charAt(0).toUpperCase() || '?'}
                         </div>
-                        {isPinned && (
-                          <div className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-2xs">
-                            <Pin className="w-2 h-2 fill-current rotate-45" />
-                          </div>
+                        {unread > 0 && (
+                          <span className="tabular absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-copper-600 px-1 text-[11px] font-semibold text-white ring-2 ring-white">
+                            {unread}
+                          </span>
                         )}
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm truncate group-hover:text-emerald-700 transition-colors">
-                            {patient.name}
-                          </h4>
-                          <span className="text-[9px] sm:text-[10px] font-mono font-bold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded shrink-0">
-                            {patient.code}
-                          </span>
-                          {isPinned && (
-                            <span className="text-[9px] font-bold text-amber-700 bg-amber-100/80 border border-amber-300/80 px-1.5 py-0.2 rounded-full shrink-0 flex items-center gap-0.5">
-                              <Pin className="w-2 h-2 fill-amber-600 rotate-45" />
-                              Fixado
-                            </span>
-                          )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-medium text-ink group-hover:text-brand-800">{patient.name}</span>
+                          {isPinned && <Pin className="h-3 w-3 shrink-0 rotate-45 fill-copper-500 text-copper-500" />}
                         </div>
-                        <p className="text-[11px] text-slate-400 font-medium truncate mt-0.5">
-                          {activeReport.formData.peso} kg • IMC {imc.value} • {activeReport.formData.tipoDieta || 'Personalizada'}
-                        </p>
+                        <div className="mt-0.5 truncate text-[12.5px] text-slate-500">
+                          <span className="font-mono">{patient.code}</span>
+                          {activeReport.formData.peso ? ` · ${activeReport.formData.peso} kg` : ''}
+                          {imc.value && imc.value !== '0.0' ? ` · IMC ${String(imc.value).replace('.', ',')}` : ''}
+                          {activeReport.formData.objetivo ? ` · ${activeReport.formData.objetivo}` : ''}
+                        </div>
                       </div>
-                    </div>
+                    </button>
 
-                    {/* Ação Direita + Pin + Seletor de Histórico Customizado (NutriClinical UI) */}
-                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 self-end sm:self-center pl-3 sm:pl-0">
-                      {/* Botão Discreto de Fixar (Pin) com espaçamento harmônico no mobile */}
-                      <button
-                        type="button"
-                        onClick={(e) => togglePin(patient.code, e)}
-                        className={`p-1.5 rounded-xl border transition-all cursor-pointer active:scale-90 ml-2 sm:ml-0 ${
-                          isPinned
-                            ? 'bg-amber-100 text-amber-700 border-amber-300 shadow-2xs'
-                            : 'bg-transparent text-slate-300 hover:text-amber-500 hover:bg-slate-100 border-transparent hover:border-slate-200'
-                        }`}
-                        title={
-                          isPinned
-                            ? 'Prontuário fixado no topo (clique para desafixar)'
-                            : 'Fixar prontuário no topo'
-                        }
-                      >
-                        <Pin
-                          className={`w-3.5 h-3.5 ${
-                            isPinned ? 'fill-amber-600 rotate-45' : ''
-                          }`}
-                        />
-                      </button>
-
-                      {/* Seletor Customizado para pacientes com múltiplas avaliações */}
+                    <div className="flex shrink-0 items-center gap-1 self-end sm:self-center">
                       {patient.history.length > 1 ? (
                         <HistoryDropdown
                           history={patient.history}
                           selectedReportId={activeReport.id}
-                          onSelect={(selected) => {
-                            setSelectedReportIdByPatient((prev) => ({
-                              ...prev,
-                              [patient.code]: selected.id,
-                            }));
-                          }}
+                          onSelect={(selected) =>
+                            setSelectedReportIdByPatient((prev) => ({ ...prev, [patient.code]: selected.id }))
+                          }
                         />
                       ) : (
-                        <span className="hidden md:inline text-[10px] text-slate-400 font-medium">
+                        <span className="tabular mr-2 hidden text-[12.5px] text-slate-400 md:inline">
                           {new Date(patient.lastDate).toLocaleDateString('pt-BR')}
                         </span>
                       )}
-
                       <button
-                        onClick={() => setSelectedModalReport(activeReport)}
-                        className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 font-bold text-[11px] sm:text-xs transition flex items-center gap-1 cursor-pointer active:scale-95 shadow-2xs"
-                        title="Ver Prontuário em Tela Cheia"
+                        type="button"
+                        onClick={(e) => togglePin(patient.code, e)}
+                        className={`rounded-full p-2 transition ${isPinned ? 'text-copper-600 hover:bg-copper-50' : 'text-slate-300 hover:bg-slate-100 hover:text-slate-600'}`}
+                        title={isPinned ? 'Desafixar' : 'Fixar no topo'}
+                        aria-label={isPinned ? 'Desafixar paciente' : 'Fixar paciente no topo'}
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Ver Prontuário</span>
+                        <Pin className={`h-4 w-4 ${isPinned ? 'rotate-45 fill-current' : ''}`} />
                       </button>
-
-                      {/* Botão de Excluir Prontuário com Confirmação Segura */}
                       <button
                         type="button"
                         onClick={() => setReportToDelete(activeReport.id)}
-                        className="p-1.5 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer active:scale-90"
-                        title="Excluir este prontuário"
+                        className="rounded-full p-2 text-slate-300 transition hover:bg-rose-50 hover:text-rose-600"
+                        title="Excluir esta consulta"
+                        aria-label="Excluir esta consulta"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => onSelectReport(activeReport)}
+                        className="btn-secondary ml-1 px-3.5 py-2 text-[13px]"
+                      >
+                        Abrir <ChevronRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
-        </div>
-
-        {/* Right Column: Card Agenda Integrada (4 cols) com Custom Date Picker */}
-        <div className="lg:col-span-4 space-y-3">
-          <div className="bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between">
-            <div>
-              {/* Header com Custom Date Picker */}
-              <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-slate-100 gap-1">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Calendar className="w-4 h-4 text-purple-600 shrink-0" />
-                  <h3 className="text-xs sm:text-sm font-black text-slate-800 truncate">
-                    Agenda Integrada
-                  </h3>
-                </div>
-
-                <CustomDatePicker
-                  value={agendaFilterDate}
-                  onChange={setAgendaFilterDate}
-                  accentColor="purple"
-                  placeholder="Data"
-                />
-              </div>
-
-              {/* Lista de Compromissos da Data */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 px-0.5 mb-1">
-                  <span>
-                    {agendaFilterDate === todayStr
-                      ? 'Hoje'
-                      : new Date(agendaFilterDate + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
-                  </span>
-                  <span>{filteredAppointments.length} agendados</span>
-                </div>
-
-                {filteredAppointments.length === 0 ? (
-                  <div className="py-6 text-center text-slate-400 bg-slate-50 rounded-2xl border border-slate-100">
-                    <Clock className="w-4 h-4 mx-auto mb-1 text-slate-300" />
-                    <p className="text-xs font-bold">Sem compromissos nesta data</p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      Horários livres disponíveis
-                    </p>
-                  </div>
-                ) : (
-                  filteredAppointments.slice(0, 4).map((app) => {
-                    const catObj = getDashboardCategoryStyle(app.type);
-
-                    return (
-                      <div
-                        key={app.id}
-                        className={`p-2.5 rounded-2xl border ${catObj.borderClass} ${catObj.bgClass} hover:shadow-xs transition`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-start gap-2 min-w-0">
-                            <div className="px-2 py-0.5 rounded-xl bg-slate-800 text-white font-black font-mono text-[11px] shrink-0 mt-0.5 shadow-2xs">
-                              {app.time}
-                            </div>
-
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 mb-0.5">
-                                <span
-                                  className={`text-[9px] font-black px-1.5 py-0.2 rounded-md border bg-white/90 ${catObj.colorClass} ${catObj.borderClass} truncate max-w-[130px]`}
-                                >
-                                  {app.type}
-                                </span>
-                              </div>
-
-                              <h4 className="font-extrabold text-slate-900 text-xs truncate">
-                                {app.title}
-                              </h4>
-                              {app.notes && (
-                                <p className="text-[10px] text-slate-600 mt-0.5 leading-snug line-clamp-1">
-                                  {app.notes}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-
-                          <button
-                            onClick={onViewAgenda}
-                            className="p-1 text-slate-400 hover:text-purple-600 hover:bg-white rounded-lg transition cursor-pointer shrink-0"
-                            title="Ver na agenda"
-                          >
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
+          {sortedPatients.length > 0 && (
             <button
-              onClick={onViewAgenda}
-              className="mt-3 w-full bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer active:scale-95 shadow-2xs"
+              onClick={onViewPatients}
+              className="flex w-full items-center justify-center gap-1.5 border-t border-slate-100 py-3.5 text-[13px] font-medium text-brand-700 transition hover:bg-slate-50"
             >
-              Ver Agenda Completa
+              Ver evolução de todos os pacientes <ArrowRight className="h-3.5 w-3.5" />
             </button>
+          )}
+        </motion.div>
+
+        {/* Agenda do dia */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.28, ease: EASE }}
+          className="card p-5 lg:col-span-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[17px] font-semibold tracking-tight text-ink">Agenda</h2>
+            <CustomDatePicker value={agendaFilterDate} onChange={setAgendaFilterDate} accentColor="purple" placeholder="Data" />
           </div>
-        </div>
+          <p className="mt-1 text-[13px] text-slate-500">
+            {agendaFilterDate === todayStr
+              ? 'Hoje'
+              : new Date(agendaFilterDate + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}
+            {' · '}
+            {filteredAppointments.length} {filteredAppointments.length === 1 ? 'compromisso' : 'compromissos'}
+          </p>
+
+          <div className="mt-5 space-y-1">
+            {filteredAppointments.length === 0 ? (
+              <div className="rounded-2xl bg-slate-50 px-4 py-8 text-center">
+                <p className="text-sm text-slate-500">Nada marcado para este dia.</p>
+              </div>
+            ) : (
+              filteredAppointments.slice(0, 5).map((app) => {
+                const cat = getCategoryStyle(app.type);
+                return (
+                  <button
+                    key={app.id}
+                    onClick={onViewAgenda}
+                    className="flex w-full items-start gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-slate-50"
+                  >
+                    <span className="tabular w-11 shrink-0 pt-0.5 text-[13px] font-medium text-ink">{app.time}</span>
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${cat.dotClass}`} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[14px] text-ink">{app.title}</span>
+                      <span className="block truncate text-[12px] text-slate-500">{app.type}</span>
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <button onClick={onViewAgenda} className="btn-secondary mt-5 w-full text-[13px]">
+            Abrir agenda
+          </button>
+        </motion.div>
       </section>
 
       {/* Visualizador de Prontuário em Tela Cheia / Modal Amplo */}
@@ -714,9 +478,9 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
       {/* Modal de Confirmação Segura para Exclusão de Prontuário */}
       <ConfirmModal
         isOpen={!!reportToDelete}
-        title="Excluir Prontuário"
-        message="Tem certeza de que deseja excluir este prontuário clínico? Esta ação removerá o registro e não poderá ser desfeita."
-        confirmText="Sim, Excluir"
+        title="Excluir consulta"
+        message="O registro desta consulta (e as fotos dela) será apagado. Essa ação não pode ser desfeita."
+        confirmText="Excluir"
         cancelText="Cancelar"
         isDestructive={true}
         icon="trash"

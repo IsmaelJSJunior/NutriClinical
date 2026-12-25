@@ -114,7 +114,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           </div>
 
           <div className="flex-1 min-w-0 pr-4">
-            <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight leading-tight">
+            <h3 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight leading-tight">
               {title}
             </h3>
             <p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed mt-1.5">
@@ -138,8 +138,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             disabled={loading}
             className={`px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer active:scale-95 shadow-md flex items-center gap-1.5 disabled:opacity-50 ${
               isDestructive
-                ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20'
-                : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20'
+                ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                : 'bg-emerald-600 hover:bg-emerald-700 text-white'
             }`}
           >
             {loading && (

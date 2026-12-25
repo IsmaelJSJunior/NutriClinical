@@ -11,7 +11,6 @@ import {
   Heart,
   Droplets,
   Calendar,
-  Sparkles,
   Dumbbell,
   Pill,
   ChevronRight,
@@ -33,7 +32,7 @@ import {
 import { ReportRecord, ChatMessage, PatientPhoto } from '../types';
 import { SimpleLineChart } from './SimpleLineChart';
 import { BlockCopyButton } from './BlockCopyButton';
-import { calculateIMC, copyToClipboard, compressImageForUpload } from '../lib/utils';
+import { calculateIMC, copyToClipboard, compressImageForUpload, localDateISO, formatDateBR, parseNum } from '../lib/utils';
 import { ChatView } from './ChatView';
 import { SmartKitchenView } from './SmartKitchenView';
 import { WaterIntakePanel } from './WaterIntakePanel';
@@ -41,6 +40,7 @@ import { exportClinicalReportPDF } from '../services/pdfExport';
 import { dataStore } from '../services/storage';
 import { CustomSelect, SelectOption } from './CustomSelect';
 import { CustomDatePicker } from './CustomDatePicker';
+import { professionalName, professionalSignature } from '../services/auth';
 
 const PHOTO_POSITION_OPTIONS: SelectOption[] = [
   { value: 'Frente', label: 'Frente (Tronco / Corpo Inteiro)' },
@@ -70,7 +70,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
 
   // Photo management state
   const [photoLabel, setPhotoLabel] = useState<string>('Frente');
-  const [photoDate, setPhotoDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [photoDate, setPhotoDate] = useState<string>(() => localDateISO());
   const [isUploadingPhoto, setIsUploadingPhoto] = useState<boolean>(false);
   const [selectedPhotoPreview, setSelectedPhotoPreview] = useState<PatientPhoto | null>(null);
   const [compareMode, setCompareMode] = useState<boolean>(false);
@@ -102,18 +102,18 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
 
   const activeReport = patientHistory.find((r) => r.id === selectedReportId) || latestReport;
 
-  const currentWeight = activeReport ? parseFloat(activeReport.formData.peso) || 0 : 0;
-  const initialWeight = initialReport ? parseFloat(initialReport.formData.peso) || 0 : 0;
+  const currentWeight = activeReport ? parseNum(activeReport.formData.peso) || 0 : 0;
+  const initialWeight = initialReport ? parseNum(initialReport.formData.peso) || 0 : 0;
   const weightDiff = currentWeight - initialWeight;
 
   const imcResult = activeReport
     ? calculateIMC(activeReport.formData.peso, activeReport.formData.altura)
     : { value: '0.0', classification: 'N/A', colorClass: 'text-gray-500', numericValue: 0 };
 
-  const pesoNum = parseFloat(activeReport?.formData.peso || '');
+  const pesoNum = parseNum(activeReport?.formData.peso || '');
   const waterGoalMl = !isNaN(pesoNum) && pesoNum > 0
     ? Math.round(pesoNum * 40)
-    : (parseFloat(activeReport?.formData.agua || '') ? Math.round(parseFloat(activeReport.formData.agua) * (parseFloat(activeReport.formData.agua) > 20 ? 1 : 1000)) : 2500);
+    : (parseNum(activeReport?.formData.agua || '') ? Math.round(parseNum(activeReport.formData.agua) * (parseNum(activeReport.formData.agua) > 20 ? 1 : 1000)) : 2500);
 
   const chartData = useMemo(() => {
     return patientHistory.map((r) => ({
@@ -151,7 +151,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
   const comparePhotoOptions: SelectOption[] = useMemo(() => {
     return allPatientPhotos.map((p, idx) => ({
       value: p.id,
-      label: `${p.label} - ${new Date(p.date).toLocaleDateString('pt-BR')} (#${idx + 1})`,
+      label: `${p.label} - ${formatDateBR(p.date)} (#${idx + 1})`,
     }));
   }, [allPatientPhotos]);
 
@@ -177,7 +177,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
         id: `photo_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         label: photoLabel,
         dataUrl: compressedDataUrl,
-        date: photoDate || new Date().toISOString().split('T')[0],
+        date: photoDate || localDateISO(),
       };
 
       const targetReport = latestReport || activeReport;
@@ -191,11 +191,11 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
       };
 
       await dataStore.saveReport(updatedReport);
-      setPhotoToast('📸 Foto de evolução salva com sucesso! Disponível para a nutricionista.');
+      setPhotoToast('📸 Foto de evolução salva com sucesso! Ela já aparece para o seu profissional.');
       setTimeout(() => setPhotoToast(null), 4000);
     } catch (err) {
       console.error('Erro ao processar foto:', err);
-      alert('Não foi possível carregar a imagem. Tente novamente.');
+      alert((err as any)?.message || 'Não foi possível carregar a imagem. Tente novamente.');
     } finally {
       setIsUploadingPhoto(false);
       if (photoInputRef.current) photoInputRef.current.value = '';
@@ -220,23 +220,28 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
       },
     };
 
-    await dataStore.saveReport(updatedReport);
+    try {
+      await dataStore.saveReport(updatedReport);
+    } catch (err: any) {
+      window.alert(err?.message || 'Não foi possível remover a foto. Tente novamente.');
+      return;
+    }
     setPhotoToast('Foto removida da sua evolução.');
     setTimeout(() => setPhotoToast(null), 3000);
   };
 
   if (!latestReport) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-12 text-center">
-        <div className="bg-white rounded-3xl p-8 border border-slate-200 shadow-md">
-          <p className="text-slate-600 font-bold text-sm">
-            Nenhum plano encontrado para o código &quot;{patientCode}&quot;.
+      <div className="mx-auto max-w-xl px-4 py-16 text-center sm:py-24">
+        <div className="card px-6 py-12 sm:px-10">
+          <img src="/brand/logo-128.webp" alt="" className="mx-auto h-16 w-16" />
+          <h1 className="font-display mt-6 text-3xl text-ink">Seu plano está a caminho</h1>
+          <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-slate-600">
+            Ainda não há uma consulta registrada para o seu acesso ({patientCode}). Assim que{' '}
+            {professionalName('o seu profissional')} salvar o atendimento, ele aparece aqui automaticamente.
           </p>
-          <button
-            onClick={onLogout}
-            className="mt-4 px-4 py-2 bg-sky-600 text-white font-bold text-xs rounded-xl"
-          >
-            Voltar ao Início
+          <button onClick={onLogout} className="btn-secondary mt-8">
+            Sair
           </button>
         </div>
       </div>
@@ -244,19 +249,17 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-1.5 sm:pt-2 pb-10 space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4 sm:pt-8 pb-10 space-y-5">
       {/* Patient Welcome Hero */}
-      <div className="bg-gradient-to-r from-sky-700 via-sky-800 to-indigo-900 rounded-3xl py-4 sm:py-5 px-6 sm:px-8 text-white shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center md:justify-between gap-4 sm:gap-6">
+      <div className="relative flex flex-col gap-4 overflow-hidden rounded-[28px] bg-ink px-6 py-7 text-white shadow-xl sm:gap-6 sm:px-9 sm:py-9 md:flex-row md:items-center md:justify-between">
+        <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgb(95_156_139/0.35),transparent)]" />
         <div className="relative z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold mb-2 backdrop-blur border border-white/20">
-            <Sparkles className="w-3.5 h-3.5" />
-            Portal do Paciente
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
-            Olá, {latestReport.formData.nome}! 👋
+          <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-brand-300">Portal do paciente</p>
+          <h1 className="font-display mt-2 text-[32px] leading-tight sm:text-[40px]">
+            Olá, {(latestReport.formData.nome || '').split(' ')[0]}
           </h1>
-          <p className="text-sky-100/90 text-sm mt-1">
-            Acompanhamento com a <b>Dra. Maria Eduarda</b>
+          <p className="mt-1 text-[15px] text-white/70">
+            Acompanhamento com <b>{professionalName()}</b>
           </p>
           <div className="mt-2 inline-flex items-center gap-2 font-mono text-xs font-semibold bg-white/15 border border-white/20 px-3 py-1.5 rounded-xl backdrop-blur shadow-2xs">
             <span>
@@ -265,18 +268,11 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                 {showCredentials ? patientCode : '••••••••'}
               </strong>
             </span>
-            <span className="text-white/40">|</span>
-            <span>
-              Senha:{' '}
-              <strong className="text-white font-bold tracking-wider">
-                {showCredentials ? (latestReport.formData.senha || 'ana123') : '••••••••'}
-              </strong>
-            </span>
             <button
               type="button"
               onClick={() => setShowCredentials(!showCredentials)}
               className="ml-1 text-sky-200 hover:text-white p-1 rounded-lg hover:bg-white/15 transition cursor-pointer active:scale-95"
-              title={showCredentials ? 'Ocultar credenciais' : 'Exibir credenciais'}
+              title={showCredentials ? 'Ocultar código' : 'Exibir código'}
             >
               {showCredentials ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             </button>
@@ -303,7 +299,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedReportId(latestReport.id)}
-                  className="text-[10px] font-bold text-amber-200 bg-amber-500/30 hover:bg-amber-500/40 px-2 py-1 rounded-lg border border-amber-300/40 transition cursor-pointer active:scale-95"
+                  className="text-[11px] font-bold text-amber-200 bg-amber-500/30 hover:bg-amber-500/40 px-2 py-1 rounded-lg border border-amber-300/40 transition cursor-pointer active:scale-95"
                   title="Voltar ao prontuário mais recente"
                 >
                   Voltar à Mais Recente
@@ -316,29 +312,29 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
         {/* Quick Anthropometric Stats */}
         <div className="relative z-10 grid grid-cols-3 gap-2.5 bg-white/10 p-3 rounded-2xl border border-white/20 backdrop-blur shrink-0 text-center">
           <div className="px-3 py-1">
-            <span className="text-[10px] text-sky-200 font-bold block uppercase">
+            <span className="text-[11px] text-sky-200 font-bold block uppercase">
               {activeReport.id === latestReport.id ? 'Peso Atual' : 'Peso Consulta'}
             </span>
-            <span className="text-lg font-black text-white">{currentWeight} kg</span>
+            <span className="text-lg font-semibold text-white">{currentWeight} kg</span>
             {patientHistory.length > 1 && (
-              <span className="text-[10px] font-bold text-emerald-300 block">
+              <span className="text-[11px] font-bold text-emerald-300 block">
                 {weightDiff < 0 ? `-${Math.abs(weightDiff).toFixed(1)} kg` : `+${weightDiff.toFixed(1)} kg`}
               </span>
             )}
           </div>
 
           <div className="px-3 py-1 border-x border-white/20">
-            <span className="text-[10px] text-sky-200 font-bold block uppercase">IMC</span>
-            <span className="text-lg font-black text-white">{imcResult.value}</span>
-            <span className="text-[10px] font-bold text-sky-200 block truncate max-w-[80px]">
+            <span className="text-[11px] text-sky-200 font-bold block uppercase">IMC</span>
+            <span className="text-lg font-semibold text-white">{imcResult.value}</span>
+            <span className="text-[11px] font-bold text-sky-200 block truncate max-w-[80px]">
               {imcResult.classification.split(' ')[0]}
             </span>
           </div>
 
           <div className="px-3 py-1">
-            <span className="text-[10px] text-sky-200 font-bold block uppercase">Meta de Água</span>
-            <span className="text-lg font-black text-white">{waterGoalMl.toLocaleString('pt-BR')} ml</span>
-            <span className="text-[10px] font-bold text-sky-200 block">por dia</span>
+            <span className="text-[11px] text-sky-200 font-bold block uppercase">Meta de Água</span>
+            <span className="text-lg font-semibold text-white">{waterGoalMl.toLocaleString('pt-BR')} ml</span>
+            <span className="text-[11px] font-bold text-sky-200 block">por dia</span>
           </div>
         </div>
       </div>
@@ -365,7 +361,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           >
             <Utensils className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
-          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Cardápio & Treino</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[12px] sm:text-xs truncate">Cardápio & Treino</span>
         </button>
 
         {/* Tab 2: Ingestão Hídrica (Sky) */}
@@ -388,7 +384,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           >
             <Droplets className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
-          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Ingestão Hídrica</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[12px] sm:text-xs truncate">Ingestão Hídrica</span>
         </button>
 
         {/* Tab 3: Minha Evolução (Purple) */}
@@ -411,7 +407,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           >
             <Activity className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
-          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Minha Evolução</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[12px] sm:text-xs truncate">Minha Evolução</span>
         </button>
 
         {/* Tab 4: Fotos de Evolução (Rose - Cor Distinta) */}
@@ -437,14 +433,14 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
               <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-600 border-2 border-white rounded-full"></span>
             )}
           </div>
-          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Fotos</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[12px] sm:text-xs truncate">Fotos</span>
         </button>
 
         {/* Tab 5: Mensagens / Chat (Blue) */}
         <button
           type="button"
           onClick={() => setActiveTab('chat')}
-          title="Falar com a Nutri"
+          title="Mensagens"
           className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none border min-w-0 ${
             activeTab === 'chat'
               ? 'bg-blue-50/90 border-blue-300 text-blue-900 shadow-2xs'
@@ -463,7 +459,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
               <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 border-2 border-white rounded-full"></span>
             )}
           </div>
-          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Falar com a Nutri</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[12px] sm:text-xs truncate">Mensagens</span>
         </button>
 
         {/* Tab 6: Receitas / Cozinha (Orange) */}
@@ -486,7 +482,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           >
             <UtensilsCrossed className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
-          <span className="hidden xl:inline whitespace-nowrap text-[11px] sm:text-xs truncate">Cozinha Inteligente</span>
+          <span className="hidden xl:inline whitespace-nowrap text-[12px] sm:text-xs truncate">Receitas</span>
         </button>
       </div>
 
@@ -517,8 +513,8 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
             <div className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-md space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-slate-100 gap-3">
                 <div>
-                  <h2 className="text-xl font-extrabold text-slate-900">
-                    {activeReport.id === latestReport.id ? 'Seu Plano Nutricional Ativo' : 'Plano da Consulta Selecionada'}
+                  <h2 className="text-xl font-semibold text-slate-900">
+                    {activeReport.id === latestReport.id ? 'Seu plano nutricional ativo' : 'Plano da consulta selecionada'}
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Data da consulta: {new Date(activeReport.date).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}
@@ -540,9 +536,9 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
               {/* Meal Plan */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between pb-1">
-                  <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                  <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
                     <Utensils className="w-4 h-4 text-emerald-600" />
-                    Refeições do Dia
+                    Refeições do dia
                   </h3>
                   <BlockCopyButton
                     title="Meu Plano Alimentar"
@@ -559,7 +555,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
               {activeReport.aiData?.training && (
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between pb-1">
-                    <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                    <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
                       <Dumbbell className="w-4 h-4 text-sky-600" />
                       Treino & Atividade Física Recomendada
                     </h3>
@@ -575,7 +571,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
               {activeReport.aiData?.supplements && (
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between pb-1">
-                    <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
+                    <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
                       <Pill className="w-4 h-4 text-purple-600" />
                       Suplementação Prescrita
                     </h3>
@@ -604,7 +600,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
           <div className="space-y-6">
             <div className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-md space-y-5">
               <div className="pb-3 border-b border-slate-100">
-                <h2 className="text-xl font-extrabold text-slate-900">Seus Gráficos de Evolução Corporal</h2>
+                <h2 className="text-xl font-semibold text-slate-900">Seus Gráficos de Evolução Corporal</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Acompanhe o progresso do seu peso, IMC e medidas ao longo do acompanhamento
                 </p>
@@ -660,14 +656,14 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                   <Camera className="w-5 h-5 text-rose-600" />
                 </div>
                 <div>
-                  <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
+                  <h3 className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight flex items-center gap-2">
                     Evolução Visual
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
                       Privado & Seguro
                     </span>
                   </h3>
                   <p className="text-xs text-slate-500 font-medium">
-                    Acompanhe suas transformações corporais. As imagens ficam visíveis diretamente no painel da sua nutricionista.
+                    Acompanhe suas transformações corporais. As imagens ficam visíveis também para o seu profissional de saúde.
                   </p>
                 </div>
               </div>
@@ -687,7 +683,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                     {compareMode ? 'Fechar Comparador' : 'Comparar Antes & Depois'}
                   </button>
                 )}
-                <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200/80">
+                <span className="text-[12px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200/80">
                   {allPatientPhotos.length} {allPatientPhotos.length === 1 ? 'registro' : 'registros'}
                 </span>
               </div>
@@ -697,7 +693,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
             {compareMode && allPatientPhotos.length >= 2 && (
               <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-rose-200 shadow-md space-y-4 animate-in fade-in">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <span className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
                     <ArrowLeftRight className="w-4 h-4 text-rose-600" />
                     Comparador Lado a Lado (Evolução Visual)
                   </span>
@@ -713,7 +709,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                 {(() => {
                   const comparePhotoOptions = allPatientPhotos.map((p, idx) => ({
                     value: p.id,
-                    label: `${p.label} - ${new Date(p.date).toLocaleDateString('pt-BR')} (#${idx + 1})`,
+                    label: `${p.label} - ${formatDateBR(p.date)} (#${idx + 1})`,
                   }));
 
                   return (
@@ -721,7 +717,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                       {/* Photo 1 (Antes / Anterior) */}
                       <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <span className="text-[11px] font-black text-slate-600 uppercase">Foto 1 (Referência)</span>
+                          <span className="text-[12px] font-semibold text-slate-600 uppercase">Foto 1 (Referência)</span>
                           <div className="min-w-[190px]">
                             <CustomSelect
                               value={comparePhoto1Id || allPatientPhotos[1]?.id}
@@ -739,9 +735,9 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                               <div className="aspect-3/4 w-full rounded-xl overflow-hidden bg-slate-200 border border-slate-200 shadow-2xs">
                                 <img src={p1.dataUrl} alt={p1.label} className="w-full h-full object-cover" />
                               </div>
-                              <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 px-1">
+                              <div className="flex items-center justify-between text-[12px] font-bold text-slate-600 px-1">
                                 <span>{p1.label}</span>
-                                <span>{new Date(p1.date).toLocaleDateString('pt-BR')}</span>
+                                <span>{formatDateBR(p1.date)}</span>
                               </div>
                             </div>
                           ) : null;
@@ -751,7 +747,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                       {/* Photo 2 (Depois / Recente) */}
                       <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <span className="text-[11px] font-black text-slate-600 uppercase">Foto 2 (Atual / Recente)</span>
+                          <span className="text-[12px] font-semibold text-slate-600 uppercase">Foto 2 (Atual / Recente)</span>
                           <div className="min-w-[190px]">
                             <CustomSelect
                               value={comparePhoto2Id || allPatientPhotos[0]?.id}
@@ -769,9 +765,9 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                               <div className="aspect-3/4 w-full rounded-xl overflow-hidden bg-slate-200 border border-slate-200 shadow-2xs">
                                 <img src={p2.dataUrl} alt={p2.label} className="w-full h-full object-cover" />
                               </div>
-                              <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 px-1">
+                              <div className="flex items-center justify-between text-[12px] font-bold text-slate-600 px-1">
                                 <span>{p2.label}</span>
-                                <span>{new Date(p2.date).toLocaleDateString('pt-BR')}</span>
+                                <span>{formatDateBR(p2.date)}</span>
                               </div>
                             </div>
                           ) : null;
@@ -795,13 +791,13 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
 
               return (
                 <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-xs space-y-3">
-                  <span className="text-xs font-black text-slate-800 uppercase tracking-wider block">
+                  <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider block">
                     Adicionar Nova Foto de Evolução
                   </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                     <div>
-                      <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
+                      <label className="text-[12px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
                         Ângulo / Posição:
                       </label>
                       <CustomSelect
@@ -813,7 +809,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                     </div>
 
                     <div>
-                      <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
+                      <label className="text-[12px] font-bold text-slate-600 uppercase tracking-wider block mb-1">
                         Data da Foto:
                       </label>
                       <CustomDatePicker
@@ -836,7 +832,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                         type="button"
                         disabled={isUploadingPhoto}
                         onClick={() => photoInputRef.current?.click()}
-                        className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-xs transition active:scale-95 cursor-pointer disabled:opacity-50"
+                        className="w-full py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-xs transition active:scale-95 cursor-pointer disabled:opacity-50"
                       >
                         {isUploadingPhoto ? (
                           <>
@@ -853,7 +849,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 text-[11px] text-slate-600 bg-amber-50/70 border border-amber-200/60 px-3 py-2 rounded-xl">
+                  <div className="flex items-center gap-2 text-[12px] text-slate-600 bg-amber-50/70 border border-amber-200/60 px-3 py-2 rounded-xl">
                     <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" />
                     <p className="font-medium">
                       <span className="font-bold text-amber-900">Dica:</span> Para comparações precisas, tire as fotos sempre no mesmo local, com a mesma iluminação e distância.
@@ -866,10 +862,10 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
             {/* Gallery Grid */}
             <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3.5">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <span className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                <span className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
                   Galeria de Fotos ({allPatientPhotos.length})
                 </span>
-                <span className="text-[11px] text-slate-400 font-medium">
+                <span className="text-[12px] text-slate-400 font-medium">
                   Clique em qualquer foto para ampliar
                 </span>
               </div>
@@ -881,7 +877,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                   </div>
                   <p className="text-sm font-bold text-slate-700">Nenhuma foto enviada ainda</p>
                   <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    Tire sua primeira foto corporal (Frente, Costas ou Perfil) para começar a acompanhar visualmente seus resultados com a nutricionista!
+                    Tire sua primeira foto corporal (Frente, Costas ou Perfil) para começar a acompanhar visualmente seus resultados com o seu profissional!
                   </p>
                 </div>
               ) : (
@@ -909,11 +905,11 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
 
                       <div className="p-2.5 bg-white flex items-center justify-between gap-1.5 border-t border-slate-100">
                         <div className="min-w-0">
-                          <span className="text-[10px] font-extrabold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-md block truncate">
+                          <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded-md block truncate">
                             {photo.label}
                           </span>
-                          <span className="text-[10px] text-slate-400 font-bold block mt-0.5">
-                            {new Date(photo.date).toLocaleDateString('pt-BR')}
+                          <span className="text-[11px] text-slate-400 font-bold block mt-0.5">
+                            {formatDateBR(photo.date)}
                           </span>
                         </div>
 
@@ -945,7 +941,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                     <div className="flex items-center gap-2">
                       <Camera className="w-4 h-4 text-rose-600" />
-                      <h4 className="font-extrabold text-slate-900 text-sm">{selectedPhotoPreview.label}</h4>
+                      <h4 className="font-semibold text-slate-900 text-sm">{selectedPhotoPreview.label}</h4>
                       <span className="text-xs text-slate-400 font-bold">
                         {new Date(selectedPhotoPreview.date).toLocaleDateString('pt-BR')}
                       </span>

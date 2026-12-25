@@ -1,5 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { Stethoscope, AlertCircle, X, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, Loader2, MailCheck } from 'lucide-react';
+import { signInNutri, requestPasswordReset } from '../services/auth';
+import { Modal, FormError } from './ui/Modal';
+import { Brand } from './ui/Brand';
+import { PasswordField } from './ui/PasswordField';
 
 interface NutriLoginModalProps {
   isOpen?: boolean;
@@ -7,151 +11,160 @@ interface NutriLoginModalProps {
   onSuccess: () => void;
 }
 
-export const NutriLoginModal: React.FC<NutriLoginModalProps> = ({
-  isOpen = true,
-  onClose,
-  onSuccess,
-}) => {
+/**
+ * Entrada do PROFISSIONAL (e também do administrador da plataforma).
+ * Não existe cadastro aqui: as contas são criadas pelo administrador.
+ */
+export const NutriLoginModal: React.FC<NutriLoginModalProps> = ({ isOpen = true, onClose, onSuccess }) => {
+  const [mode, setMode] = useState<'login' | 'forgot' | 'sent'>('login');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isClosing, setIsClosing] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      const timer = setTimeout(() => setIsMounted(true), 10);
-      return () => clearTimeout(timer);
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    if (!email.trim() || !password) {
+      setError('Informe seu e-mail e sua senha.');
+      return;
     }
-  }, [isOpen]);
-
-  // Escape key listener
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen]);
-
-  const handleClose = () => {
-    setIsClosing(true);
-    setTimeout(() => {
-      setIsClosing(false);
-      setIsMounted(false);
+    setSubmitting(true);
+    setError(null);
+    try {
+      await signInNutri(email, password);
+      onSuccess();
       onClose();
-    }, 220);
-  };
-
-  if (isOpen === false) return null;
-
-  const handleSubmit = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const clean = password.trim();
-    if (clean === 'Ij310501$') {
-      setError(null);
-      setIsClosing(true);
-      setTimeout(() => {
-        setIsClosing(false);
-        setIsMounted(false);
-        onSuccess();
-        onClose();
-      }, 200);
-    } else {
-      setError('Senha incorreta. Por favor, tente novamente.');
+    } catch (err: any) {
+      setError(err?.message || 'Não foi possível entrar.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const isVisible = isMounted && !isClosing;
+  const handleForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setError('Informe o e-mail da sua conta.');
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await requestPasswordReset(email);
+      setMode('sent');
+    } catch (err: any) {
+      setError(err?.message || 'Não foi possível enviar o e-mail.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <div
-      onClick={handleClose}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md transition-all duration-300 ease-out select-none ${
-        isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
-      }`}
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      dismissible={!submitting}
+      icon={<Brand size="sm" markOnly />}
+      title={mode === 'login' ? 'Área do profissional' : mode === 'forgot' ? 'Redefinir senha' : 'Confira seu e-mail'}
+      description={
+        mode === 'login'
+          ? 'Entre com o e-mail e a senha da sua conta NutriClinical.'
+          : mode === 'forgot'
+          ? 'Enviaremos um link para você criar uma nova senha.'
+          : undefined
+      }
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className={`bg-white rounded-3xl max-w-sm w-full p-6 sm:p-7 shadow-2xl border border-emerald-100 relative transition-all duration-300 ease-out transform ${
-          isVisible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-3'
-        }`}
-      >
-        <button
-          onClick={handleClose}
-          type="button"
-          className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 transition p-1.5 rounded-full hover:bg-slate-100 active:scale-95 cursor-pointer"
-          title="Fechar"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        <div className="flex items-center gap-3.5 mb-2">
-          <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 border border-emerald-500/30 shadow-xs">
-            <img src="/logo.png" alt="NutriClinical Logo" className="w-full h-full object-cover rounded-full" />
-          </div>
-          <div>
-            <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
-              Portal da Nutricionista
-            </h3>
-            <p className="text-xs text-slate-500 font-medium">
-              Dra. Maria Eduarda
-            </p>
-          </div>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4 mt-5">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Senha de Acesso
-            </label>
-            <div className="relative">
+      {mode === 'login' && (
+        <form onSubmit={handleLogin} noValidate>
+          <FormError>{error}</FormError>
+          <div className="space-y-4">
+            <div>
+              <label className="label" htmlFor="pro-email">E-mail</label>
               <input
-                type={showPassword ? 'text' : 'password'}
+                id="pro-email"
+                type="email"
+                autoComplete="email"
+                inputMode="email"
+                className="field"
+                placeholder="voce@exemplo.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+            <div>
+              <div className="flex items-baseline justify-between">
+                <label className="label" htmlFor="pro-password">Senha</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('forgot');
+                    setError(null);
+                  }}
+                  className="text-[13px] font-medium text-brand-700 hover:text-brand-900"
+                >
+                  Esqueci minha senha
+                </button>
+              </div>
+              <PasswordField
+                id="pro-password"
+                autoComplete="current-password"
+                placeholder="Sua senha"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Digite sua senha"
-                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition pr-11"
-                autoFocus
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-3.5 text-slate-400 hover:text-slate-600 transition p-0.5 cursor-pointer"
-                title={showPassword ? 'Ocultar senha' : 'Ver senha'}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
             </div>
           </div>
+          <button type="submit" disabled={submitting} className="btn-primary mt-6 w-full py-3">
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {submitting ? 'Entrando…' : 'Entrar'}
+            {!submitting && <ArrowRight className="h-4 w-4" />}
+          </button>
+          <p className="mt-5 text-center text-[13px] leading-relaxed text-slate-500">
+            Ainda não tem acesso? As contas de profissional são liberadas pelo administrador da plataforma.
+          </p>
+        </form>
+      )}
 
-          {error && (
-            <div className="flex items-center gap-2 p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-medium animate-in fade-in">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <div className="pt-2">
-            <button
-              type="submit"
-              className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition active:scale-98 cursor-pointer"
-            >
-              <span>Entrar</span>
-              <ArrowRight className="w-4 h-4" />
+      {mode === 'forgot' && (
+        <form onSubmit={handleForgot} noValidate>
+          <FormError>{error}</FormError>
+          <label className="label" htmlFor="reset-email">E-mail da conta</label>
+          <input
+            id="reset-email"
+            type="email"
+            autoComplete="email"
+            className="field"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <div className="mt-6 flex gap-3">
+            <button type="button" className="btn-secondary flex-1" onClick={() => setMode('login')}>
+              Voltar
+            </button>
+            <button type="submit" disabled={submitting} className="btn-primary flex-1">
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              Enviar link
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      )}
+
+      {mode === 'sent' && (
+        <div className="text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-700">
+            <MailCheck className="h-6 w-6" />
+          </div>
+          <p className="text-sm leading-relaxed text-slate-600">
+            Se existir uma conta com <strong className="text-slate-900">{email.trim()}</strong>, você vai receber um link
+            para criar uma nova senha. Confira também a caixa de spam.
+          </p>
+          <button type="button" className="btn-secondary mt-6 w-full" onClick={() => setMode('login')}>
+            Voltar para o login
+          </button>
+        </div>
+      )}
+    </Modal>
   );
 };
-
