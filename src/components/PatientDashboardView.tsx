@@ -1006,9 +1006,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
         {activeTab === 'kitchen' && (
           <div>
             <SmartKitchenView
-              onBack={() => setActiveTab('plan')}
-              patientGoal={latestReport.formData.objetivo}
-              patientRestrictions={latestReport.formData.restricoes}
+              reports={[latestReport]}
               isPatientPortal={true}
               patientCode={patientCode}
             />

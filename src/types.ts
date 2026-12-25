@@ -115,6 +115,8 @@ export interface RecipeItem {
   ingredientes: string;
   preparo: string;
   nutricao: string;
+  /** Por que a receita combina com o paciente (receitas antigas não têm). */
+  motivo?: string;
 }
 
 /** nutri = profissional de saúde; admin = dono da plataforma (painel de administração). */

@@ -9,12 +9,10 @@ class ApiError extends Error {
 }
 
 async function fetchWithRetry(url: string, options: RequestInit, retries = 2): Promise<any> {
-  const delays = [800, 1500];
-
-  for (let i = 0; i < retries; i++) {
+  for (let i = 0; ; i++) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 35000); // 35s max timeout per attempt
-
+    // O servidor já troca de modelo sozinho quando um demora; aqui é só o limite final
+    const timeoutId = setTimeout(() => controller.abort(), 50000);
     try {
       // Envia o "crachá" de login para o servidor conferir quem está pedindo
       const token = await getAccessToken();
@@ -26,21 +24,22 @@ async function fetchWithRetry(url: string, options: RequestInit, retries = 2): P
         },
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
-
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new ApiError(errorData.error || `Erro de rede HTTP: ${response.status}`, response.status, errorData);
+        throw new ApiError(errorData.error || 'O servidor não respondeu como esperado. Tente novamente.', response.status, errorData);
       }
       return await response.json();
     } catch (error: any) {
-      clearTimeout(timeoutId);
-      if (error instanceof ApiError && error.status >= 400 && error.status < 500) throw error;
-      if (i === retries - 1) {
-        console.warn(`[NutriClinical AI] Falha na requisição para ${url}:`, error?.message || error);
-        throw error;
+      // Resposta do servidor é definitiva; só repete quando a internet falhou no meio do caminho
+      if (error instanceof ApiError) throw error;
+      if (controller.signal.aborted) throw new Error('A resposta demorou demais. Tente novamente.');
+      if (i >= retries - 1) {
+        console.warn(`[NutriClinical] Falha na requisição para ${url}:`, error?.message || error);
+        throw new Error('Sem conexão com o servidor. Verifique sua internet e tente novamente.');
       }
-      await new Promise((resolve) => setTimeout(resolve, delays[i]));
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 }
@@ -48,10 +47,9 @@ async function fetchWithRetry(url: string, options: RequestInit, retries = 2): P
 /** Plano devolvido pela IA. fallback = true quando é o modelo genérico (IA indisponível). */
 export type AiPlanResult = AiNutritionPlan & { fallback?: boolean };
 
-export async function requestMealPlanAI(formData: PatientFormData): Promise<AiPlanResult> {
-  // Enriched clinical payload with full anthropometric and biological variables
-  const compactPayload = {
-    nome: formData.nome?.trim(),
+/** Dados da consulta que ajudam a IA (sem nome, telefone, e-mail, senha ou fotos). */
+function clinicalContext(formData: PatientFormData) {
+  return {
     idade: formData.idade?.trim(),
     sexo: formData.sexo,
     peso: formData.peso?.trim(),
@@ -72,32 +70,26 @@ export async function requestMealPlanAI(formData: PatientFormData): Promise<AiPl
     observacoes: formData.observacoes?.trim(),
     instrucoesIA: formData.instrucoesIA?.trim(),
   };
+}
 
-  const data = await fetchWithRetry('/api/ai/meal-plan', {
+export async function requestMealPlanAI(formData: PatientFormData): Promise<AiPlanResult> {
+  return fetchWithRetry('/api/ai/meal-plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(compactPayload),
+    body: JSON.stringify(clinicalContext(formData)),
   });
-  return data;
 }
 
 export async function requestRefinePlanAI(
-  objetivo: string,
-  restricoes: string,
+  formData: PatientFormData,
   currentPlan: AiNutritionPlan,
   instruction: string
 ): Promise<AiPlanResult> {
-  const data = await fetchWithRetry('/api/ai/refine-plan', {
+  return fetchWithRetry('/api/ai/refine-plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      objetivo: objetivo?.trim(),
-      restricoes: restricoes?.trim(),
-      currentPlan,
-      instruction: instruction?.trim(),
-    }),
+    body: JSON.stringify({ ...clinicalContext(formData), currentPlan, instruction: instruction?.trim() }),
   });
-  return data;
 }
 
 export interface RecipesResult {
@@ -107,21 +99,21 @@ export interface RecipesResult {
   remaining: number | null;
 }
 
-export async function requestRecipesAI(
-  prompt: string,
-  objetivo?: string,
-  restricoes?: string,
-  count: number = 2
-): Promise<RecipesResult> {
+export interface RecipesRequest {
+  /** Vazio = "receitas para o plano do paciente" */
+  prompt?: string;
+  count?: number;
+  /** Só para o profissional. O servidor lê a consulta direto do banco. */
+  patientCode?: string;
+  /** Nomes que já estão na tela, para não repetir */
+  avoid?: string[];
+}
+
+export async function requestRecipesAI(request: RecipesRequest): Promise<RecipesResult> {
   const data = await fetchWithRetry('/api/ai/recipes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      prompt: prompt?.trim(),
-      objetivo: objetivo?.trim(),
-      restricoes: restricoes?.trim(),
-      count,
-    }),
+    body: JSON.stringify(request),
   });
   return {
     recipes: Array.isArray(data.recipes) ? data.recipes : [],
@@ -135,8 +127,8 @@ export async function getRecipeQuota(): Promise<{ limit: number | null; used: nu
   return fetchWithRetry('/api/ai/recipes/quota', { method: 'GET' }, 1);
 }
 
-/** Cria ou atualiza a conta de acesso do paciente (senha) — só o profissional pode. */
 /**
+ * Cria ou atualiza a conta de acesso do paciente (senha) — só o profissional pode.
  * autoCode = o código foi sugerido pelo app: se já estiver em uso na plataforma, o servidor
  * escolhe o próximo livre e devolve em `code`.
  */
@@ -156,49 +148,24 @@ export async function setPatientAccess(
   );
 }
 
-export interface ChatAiOptions {
-  restricoes?: string;
-  sintomas?: string;
-  recentMessages?: { sender: string; text: string }[];
-  mode?: 'nutri-suggestion' | 'patient-direct';
-  intent?: 'substitution' | 'motivation' | 'symptoms' | 'schedule' | 'general';
-}
+export type ChatIntent = 'substitution' | 'motivation' | 'symptoms' | 'schedule' | 'general';
 
-export async function requestChatSuggestionAI(
-  lastPatientMessage: string,
-  patientName: string,
-  objetivo?: string,
-  lastMealPlanSummary?: string,
-  options?: ChatAiOptions
-): Promise<string> {
-  const data = await fetchWithRetry('/api/ai/chat-suggest', {
+export async function requestChatSuggestionAI(request: {
+  patientName: string;
+  formData?: PatientFormData;
+  mealPlan?: string;
+  recentMessages: { sender: string; text: string; hasImage: boolean }[];
+  intent: ChatIntent;
+}): Promise<{ suggestion: string; warning?: string }> {
+  return fetchWithRetry('/api/ai/chat-suggest', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      lastPatientMessage: (lastPatientMessage || '').trim().slice(-600),
-      patientName: (patientName || '').trim(),
-      objetivo: (objetivo || '').trim(),
-      restricoes: (options?.restricoes || '').trim(),
-      sintomas: (options?.sintomas || '').trim(),
-      lastMealPlanSummary: (lastMealPlanSummary || '').trim().slice(0, 400),
-      recentMessages: options?.recentMessages || [],
-      mode: options?.mode || 'nutri-suggestion',
-      intent: options?.intent || 'general',
+      ...(request.formData ? clinicalContext(request.formData) : {}),
+      patientName: request.patientName.trim(),
+      mealPlan: (request.mealPlan || '').slice(0, 5000),
+      recentMessages: request.recentMessages,
+      intent: request.intent,
     }),
   });
-  return data.suggestion || 'Olá! Como posso ajudar você hoje? ✨';
 }
-
-export async function requestPatientDirectAIAnswer(
-  question: string,
-  patientName: string,
-  objetivo?: string,
-  lastMealPlanSummary?: string,
-  options?: ChatAiOptions
-): Promise<string> {
-  return requestChatSuggestionAI(question, patientName, objetivo, lastMealPlanSummary, {
-    ...options,
-    mode: 'patient-direct',
-  });
-}
-

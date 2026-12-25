@@ -24,7 +24,7 @@ import {
 import { ChatMessage, ReportRecord } from '../types';
 import { dataStore } from '../services/storage';
 import { compressImageForUpload } from '../lib/utils';
-import { requestChatSuggestionAI } from '../services/ai';
+import { requestChatSuggestionAI, ChatIntent } from '../services/ai';
 import { HistoryDropdown } from './HistoryDropdown';
 import { professionalName, professionalSignature } from '../services/auth';
 
@@ -140,31 +140,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   // Nutritionist AI Assistant: Generate Suggested Reply with Intent
-  const handleGenerateAiReply = async (intent: 'general' | 'substitution' | 'motivation' | 'symptoms' | 'schedule' = 'general') => {
+  const handleGenerateAiReply = async (intent: ChatIntent = 'general') => {
     setAiMenuOpen(false);
-    const lastPatientMsg = [...patientMessages]
-      .reverse()
-      .find((m) => m.sender === 'patient');
-
     setAiDrafting(true);
     setAiError(null);
     try {
-      const recentHistory = patientMessages.slice(-5).map((m) => ({ sender: m.sender, text: m.text }));
-      const suggestion = await requestChatSuggestionAI(
-        lastPatientMsg?.text || (lastPatientMsg?.imageUrl ? 'Enviei uma foto de refeição para acompanhamento' : 'Olá Dra! Gostaria de tirar uma dúvida sobre o plano alimentar.'),
+      const { suggestion, warning } = await requestChatSuggestionAI({
         patientName,
-        currentSelectedReport?.formData.objetivo || 'Emagrecimento',
-        currentSelectedReport?.aiMealPlan || 'Plano ativo',
-        {
-          restricoes: currentSelectedReport?.formData.restricoes,
-          sintomas: currentSelectedReport?.formData.sintomas,
-          recentMessages: recentHistory,
-          mode: 'nutri-suggestion',
-          intent,
-        }
-      );
+        formData: currentSelectedReport?.formData,
+        mealPlan: currentSelectedReport?.aiMealPlan,
+        recentMessages: patientMessages.slice(-8).map((m) => ({ sender: m.sender, text: m.text, hasImage: !!(m.imageUrl || m.imagePath) })),
+        intent,
+      });
       setInputText(suggestion);
-      showAiToast('Sugestão gerada pela IA aplicada no campo de texto! Revise antes de enviar.');
+      if (warning) showAiError(warning);
+      else showAiToast('Sugestão pronta no campo de texto. Revise antes de enviar.');
     } catch (err: any) {
       console.error('Erro ao gerar sugestão de resposta:', err);
       showAiError(err?.message || 'Falha ao consultar a IA. Tente novamente.');

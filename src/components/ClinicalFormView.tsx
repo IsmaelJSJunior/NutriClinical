@@ -695,37 +695,34 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
     // Assign or preserve patient code
     let pCode = typedCode;
 
+    const clinicalData: PatientFormData = {
+      ...formData,
+      senha: undefined, // a senha vai só para o servidor de login, nunca para o prontuário
+      densidadeCorporal: skinfoldMetrics.dc || formData.densidadeCorporal || '',
+      percentualGordura: skinfoldMetrics.gc || formData.percentualGordura || '',
+      classificacaoGordura: skinfoldMetrics.classificacao || formData.classificacaoGordura || '',
+    };
+
     try {
-      if (newPassword) {
-        setLoadingStep('Criando o acesso do paciente ao portal...');
+      setLoadingStep('A IA está montando o plano alimentar...');
+      // O plano e o acesso do paciente são feitos ao mesmo tempo, para não somar as esperas
+      const createAccess = async () => {
+        if (!newPassword) return;
         const isSuggestion = !isExistingPatient && typedCode === autoCodeRef.current;
-        const access = await setPatientAccess(pCode, newPassword, isSuggestion);
-        if (access.code && access.code !== pCode) {
+        const access = await setPatientAccess(typedCode, newPassword, isSuggestion);
+        if (access.code && access.code !== typedCode) {
           pCode = access.code;
           setFormData((p) => ({ ...p, patientCode: access.code! }));
         }
         // Já foi criado: se a IA falhar e o profissional tentar de novo, mantém este mesmo código
         autoCodeRef.current = '';
         rememberPatientPassword(pCode, newPassword);
-      }
-
-      const payload: PatientFormData = {
-        ...formData,
-        patientCode: pCode,
-        senha: undefined, // a senha vai só para o servidor de login, nunca para o prontuário
-        densidadeCorporal: skinfoldMetrics.dc || formData.densidadeCorporal || '',
-        percentualGordura: skinfoldMetrics.gc || formData.percentualGordura || '',
-        classificacaoGordura: skinfoldMetrics.classificacao || formData.classificacaoGordura || '',
       };
+      const [plan] = await Promise.all([requestMealPlanAI(clinicalData), createAccess()]);
+      const { fallback: _fallback, ...aiResponse } = plan;
+      const payload: PatientFormData = { ...clinicalData, patientCode: pCode };
 
-      setLoadingStep('Analisando perfil metabólico e queixas clínicas...');
-      await new Promise((r) => setTimeout(r, 400));
-
-      setLoadingStep('Calculando macros, estratégia e carências com IA NutriClinical...');
-      const { fallback: _fallback, ...aiResponse }: AiNutritionPlan & { fallback?: boolean } =
-        await requestMealPlanAI(payload);
-
-      setLoadingStep('Formatando prescrição clínica...');
+      setLoadingStep('Salvando a consulta...');
 
       const newReport: ReportRecord = {
         // ID único na plataforma inteira (vários profissionais gravam na mesma tabela)

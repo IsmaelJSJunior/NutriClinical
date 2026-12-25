@@ -135,8 +135,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({
       };
 
       const refined = await requestRefinePlanAI(
-        formData.objetivo,
-        formData.restricoes,
+        formData,
         currentPlan,
         refineInstruction
       );

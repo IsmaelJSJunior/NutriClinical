@@ -6,7 +6,7 @@
  *  - api/index.ts  -> na Vercel (site publicado)
  */
 import express from "express";
-import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
+import { Type } from "@google/genai";
 import dotenv from "dotenv";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import type { Request, Response, NextFunction } from "express";
@@ -16,6 +16,8 @@ import {
   patientEmailFromCode,
   MIN_PASSWORD_LENGTH,
 } from "../src/lib/patientAccount.js";
+import { askAI, isAiConfigured } from "./ai.js";
+import { findViolations } from "./foodSafety.js";
 
 dotenv.config();
 
@@ -55,6 +57,16 @@ interface AuthedUser {
   professionalTitle: string;
 }
 
+/** Lê o id que o token DIZ ter (sem validar; quem valida é o Supabase, em requireUser). */
+function userIdFromToken(token: string): string | null {
+  try {
+    const sub = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"))?.sub;
+    return typeof sub === "string" && /^[0-9a-f-]{36}$/i.test(sub) ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Confere o token de login enviado pelo app e descobre quem é o usuário. */
 async function requireUser(req: Request, res: Response, next: NextFunction) {
   if (!supabaseAdmin) {
@@ -65,14 +77,21 @@ async function requireUser(req: Request, res: Response, next: NextFunction) {
   if (!token) return res.status(401).json({ error: "Faça login para usar este recurso." });
 
   try {
-    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    // Confere o token e busca o perfil ao mesmo tempo. O perfil só é usado se o token for
+    // válido E pertencer à mesma pessoa.
+    const readProfile = (id: string) =>
+      supabaseAdmin!
+        .from("profiles")
+        .select("role, patient_code, nutri_id, display_name, full_name, profession, active")
+        .eq("id", id)
+        .maybeSingle();
+    const claimedId = userIdFromToken(token);
+    const [{ data, error }, early] = await Promise.all([
+      supabaseAdmin.auth.getUser(token),
+      claimedId ? readProfile(claimedId) : Promise.resolve(null),
+    ]);
     if (error || !data.user) return res.status(401).json({ error: "Sessão expirada. Entre novamente." });
-
-    const { data: profile } = await supabaseAdmin
-      .from("profiles")
-      .select("role, patient_code, nutri_id, display_name, full_name, profession, active")
-      .eq("id", data.user.id)
-      .maybeSingle();
+    const { data: profile } = early && claimedId === data.user.id ? early : await readProfile(data.user.id);
     if (!profile) return res.status(403).json({ error: "Usuário sem perfil de acesso." });
     if (profile.active === false) return res.status(403).json({ error: "Conta desativada pelo administrador." });
 
@@ -132,7 +151,8 @@ async function consumeProfessionalAi(req: Request, res: Response, next: NextFunc
         error: `Você atingiu o limite de ${PROFESSIONAL_DAILY_AI_LIMIT} usos da IA por hoje. O limite renova à meia-noite.`,
       });
     }
-    await addRecipeUsage(key, 1);
+    // Grava a contagem enquanto a IA já trabalha (a gravação termina bem antes da resposta)
+    void saveUsage(key, used + 1).catch((e) => console.warn("[ai] Falha ao contar uso da IA:", e?.message || e));
   } catch (e: any) {
     console.warn("[ai] Falha ao contar uso da IA:", e?.message || e);
   }
@@ -183,13 +203,10 @@ async function getRecipeUsage(patientCode: string): Promise<number> {
   return data?.count ?? 0;
 }
 
-async function addRecipeUsage(patientCode: string, amount: number): Promise<number> {
-  const current = await getRecipeUsage(patientCode);
-  const next = current + amount;
-  await supabaseAdmin!
-    .from("ai_usage")
-    .upsert({ patient_code: patientCode, day: todayInBrazil(), count: next });
-  return next;
+async function saveUsage(key: string, count: number): Promise<number> {
+  const { error } = await supabaseAdmin!.from("ai_usage").upsert({ patient_code: key, day: todayInBrazil(), count });
+  if (error) throw error;
+  return count;
 }
 
 const app = express();
@@ -207,28 +224,13 @@ app.use(express.json({ limit: "1mb" }));
 app.use("/api/ai", requireUser, rateLimit(30, 10 * 60 * 1000));
 app.post("/api/ai/*", consumeProfessionalAi);
 
-// Lazy initializer for Google Gen AI
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return null;
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build",
-      },
-      timeout: 120000,
-    },
-  });
-}
-
 // Health check endpoint
 app.get("/api/health", (_req, res) => {
   // Diz só SE cada parte está configurada (nunca mostra o valor das chaves).
   res.json({
     status: "ok",
     banco: supabaseAdmin ? "configurado" : "faltando",
-    ia: process.env.GEMINI_API_KEY ? "configurada" : "faltando",
+    ia: isAiConfigured() ? "configurada" : "faltando",
     timestamp: new Date().toISOString(),
   });
 });
@@ -295,189 +297,218 @@ function generateFallbackRecipes(promptQuery: string, count: number = 2) {
   ].slice(0, count);
 }
 
-// Nome do modelo pode ser trocado no .env (GEMINI_MODEL) sem mexer no código.
-const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.6-flash";
-
-// Helper to call Gemini with retry and exponential backoff
-async function generateWithRetry(ai: GoogleGenAI, params: any, maxRetries = 2) {
-  const delays = [1000, 2000];
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      return await ai.models.generateContent(params);
-    } catch (err: any) {
-      console.warn(`[Gemini API] Tentativa ${i + 1}/${maxRetries} falhou:`, err?.message || err);
-      if (i === maxRetries - 1) throw err;
-      await new Promise((r) => setTimeout(r, delays[i]));
-    }
-  }
-  throw new Error("Falha em todas as tentativas com Gemini API");
-}
-
-// 1. Generate Full Nutrition Plan & Clinical Tracking
-app.post("/api/ai/meal-plan", requireNutri, async (req, res) => {
-  try {
-    const ai = getGeminiClient();
-    if (!ai) {
-      return res.json(generateFallbackMealPlan(req.body));
-    }
-
-    const b = req.body || {};
-    const nome = str(b.nome, 120);
-    const idade = str(b.idade, 10);
-    const sexo = str(b.sexo, 20);
-    const peso = str(b.peso, 10);
-    const altura = str(b.altura, 10);
-    const objetivo = str(b.objetivo, 200);
-    const exercicio = str(b.exercicio, 200);
-    const restricoes = str(b.restricoes, 1500);
-    const sintomas = str(b.sintomas, 1500);
-    const tipoDieta = str(b.tipoDieta, 200);
-    const calorias = str(b.calorias, 30);
-    const agua = str(b.agua, 10);
-    const percentualGordura = str(b.percentualGordura, 10);
-    const classificacaoGordura = str(b.classificacaoGordura, 60);
-    const densidadeCorporal = str(b.densidadeCorporal, 10);
-    const cintura = str(b.cintura, 10);
-    const abdomen = str(b.abdomen, 10);
-    const quadril = str(b.quadril, 10);
-    const observacoes = str(b.observacoes, 2000);
-    const instrucoesIA = str(b.instrucoesIA, 2000);
-
-    const sexoDesc = sexo === "M" ? "Masculino" : sexo === "F" ? "Feminino" : (sexo || "Não informado");
-    const compCorporal = percentualGordura ? ` | % Gordura Corporal: ${percentualGordura}% (${classificacaoGordura || "estimada"})` : "";
-    const densidadeDesc = densidadeCorporal ? ` | Densidade: ${densidadeCorporal} g/cm³` : "";
-    const medidasDesc = (cintura || abdomen || quadril) ? ` | Circunferências (cm): Cintura ${cintura || "--"}, Abdômen ${abdomen || "--"}, Quadril ${quadril || "--"}` : "";
-    const aguaDesc = agua ? ` | Consumo Hídrico Atual: ${agua} L/dia` : "";
-
-    const prompt = `Crie uma prescrição nutricional e clínica completa, personalizada e baseada em evidências para o paciente:
-Nome: ${nome || "Paciente"} | Sexo Biológico: ${sexoDesc} | Idade: ${idade || "Não informada"} | Peso: ${peso}kg | Altura: ${altura}cm${compCorporal}${densidadeDesc}${medidasDesc}${aguaDesc}
-Objetivo Clínico: ${objetivo || "Emagrecimento"}
-Nível de Atividade Física: ${exercicio || "Sedentário"}
-Restrições/Alergias Alimentares: ${restricoes || "Nenhuma relatada"}
-Sintomas / Queixas Clínicas: ${sintomas || "Nenhuma queixa relatada"}
-Estratégia Nutricional Selecionada: ${tipoDieta || "Padrão (IA Livre)"}
-Meta Calórica Estipulada: ${calorias ? (calorias.includes("kcal") ? calorias : `${calorias} kcal`) : "1800 kcal"}
-Observações do Paciente: ${observacoes || "Nenhuma"}
-Instruções Adicionais do Profissional: ${instrucoesIA || "Prescrição padrão balanceada"}
-
-DIRETRIZES OBRIGATÓRIAS:
-1. No campo "mealPlan", OBRIGATORIAMENTE inicie o texto com a seguinte linha de cabeçalho exata:
-"🎯 Dieta baseada em: ${tipoDieta ? tipoDieta : "Padrão (IA Livre)"} | Meta Calórica: ${calorias ? (calorias.includes("kcal") ? calorias : `${calorias} kcal`) : "1800 kcal"}\n\n"
-2. Estruture as refeições detalhadas em tópicos compactos. OBRIGATORIAMENTE inclua o horário sugerido ao lado do título de cada refeição entre parênteses (ex: 🌅 Café da Manhã (07:30), 🍽️ Almoço (12:30), 🍎 Lanche da Tarde (16:00), 🌙 Jantar (19:30), 🍵 Ceia (21:30)). Todas as refeições prescritas devem conter horários sugeridos.
-3. Liste os alimentos logo a seguir com o marcador "• " (um alimento por linha), com quantidades claras (gramas, colheres ou unidades) e opções de substituição fáceis. NÃO use asteriscos duplos (**) ou formatação markdown complexa no texto; mantenha limpo, direto e legível. Pule apenas uma linha entre cada refeição.
-4. Respeite com rigor absoluto quaisquer restrições alimentares ou alergias relatadas (${restricoes || "Nenhuma"}).
-5. No campo "training", sugira uma rotina de exercícios físicos personalizada, frequência e intensidade perfeitamente alinhadas ao nível atual e ao objetivo (${objetivo}).
-6. No campo "supplements", elabore uma lista de suplementação estratégica em tópicos com "• ", dosagens recomendadas e melhor horário de consumo (ex: creatina, ômega-3, vitaminas e minerais relevantes).
-7. No campo "deficiencias", faça uma análise preditiva e inteligente de possíveis carências nutricionais (vitaminas, minerais, eletrólitos, desequilíbrios hormonais/metabólicos) com base estrita nas queixas clínicas e sintomas relatados ("${sintomas || "Nenhum"}"). Adote um tom clínico de alerta preventivo (ex.: "A queixa de fadiga e queda capilar pode sugerir carência de Ferritina/Ferro, Vitamina D3 ou Zinco. Recomenda-se solicitação de exames complementares: Hemograma completo, Ferritina sérica e 25-OH Vitamina D."). Se não houver sintomas, retorne: "Sem indicativos clínicos de carências nutricionais urgentes baseados no relato inicial. Manter excelente hidratação diária e ingestão balanceada de micronutrientes."`;
-
-    const response = await generateWithRetry(ai, {
-      model: GEMINI_MODEL,
-      contents: prompt,
-      config: {
-        systemInstruction:
-          "Nutricionista Clínica Especialista. Retorne exclusivamente JSON estruturado, denso e direto em tópicos, sem introduções ou preâmbulos fora do JSON.",
-        responseMimeType: "application/json",
-        temperature: 0.2,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
-        },
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            mealPlan: { type: Type.STRING, description: "Plano alimentar detalhado formatado com tópicos e cabeçalho" },
-            training: { type: Type.STRING, description: "Recomendação de exercícios e treino" },
-            supplements: { type: Type.STRING, description: "Lista de suplementação e dosagens" },
-            deficiencias: { type: Type.STRING, description: "Análise preditiva de sintomas, possíveis carências e exames sugeridos" },
-          },
-          required: ["mealPlan", "training", "supplements", "deficiencias"],
-        },
-      },
-    });
-
-    const text = response.text?.trim();
-    if (!text) {
-      return res.json(generateFallbackMealPlan(req.body));
-    }
-
-    const data = JSON.parse(text);
-    return res.json({ ...data, fallback: false });
-  } catch (error: any) {
-    console.error("Erro ao gerar plano nutricional, usando plano funcional seguro:", error?.message || error);
-    return res.json(generateFallbackMealPlan(req.body));
-  }
+// ---------------------------------------------------------------------
+// Peças usadas por todos os pedidos de IA
+// ---------------------------------------------------------------------
+const TEXT = { type: Type.STRING };
+const objectOf = (fields: string[], required = fields) => ({
+  type: Type.OBJECT,
+  properties: Object.fromEntries(fields.map((f) => [f, TEXT])),
+  required,
 });
 
-// 2. Refine Plan with AI ("Revisão Mágica")
-app.post("/api/ai/refine-plan", requireNutri, async (req, res) => {
+/** Texto limpo: sem marcação de markdown, que apareceria como asteriscos na tela. */
+const clean = (value: unknown) => String(value ?? "").replace(/\*\*|__|^#+\s*/gm, "").trim();
+
+/** Lê o JSON da IA e exige que os campos obrigatórios venham preenchidos. */
+function parseFields(text: string, required: string[]): Record<string, string> {
+  const data = JSON.parse(text);
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(data || {})) if (typeof v === "string" && v.trim()) out[k] = clean(v);
+  const missing = required.filter((k) => !out[k]);
+  if (missing.length) throw new Error(`faltou: ${missing.join(", ")}`);
+  return out;
+}
+
+const correction = (found: string[]) =>
+  `\n\nCORREÇÃO OBRIGATÓRIA: a versão anterior incluía itens proibidos para este paciente: ${found.join(", ")}. Refaça sem eles, nem como opção de substituição.`;
+
+/** Gera, confere as restrições e, se achar algo proibido, pede UMA correção. */
+async function askChecked<T>(
+  request: Parameters<typeof askAI<T>>[0],
+  restrictions: string,
+  toText: (value: T) => string
+): Promise<{ value: T; found: string[] }> {
+  const value = await askAI(request);
+  const found = findViolations(toText(value), restrictions);
+  if (!found.length) return { value, found };
   try {
-    const ai = getGeminiClient();
-    const objetivo = str(req.body?.objetivo, 200);
-    const restricoes = str(req.body?.restricoes, 1500);
-    const instruction = str(req.body?.instruction, 2000);
-    const cp = req.body?.currentPlan || {};
-    const currentPlan = {
-      mealPlan: str(cp.mealPlan, 12000),
-      training: str(cp.training, 4000),
-      supplements: str(cp.supplements, 4000),
-      deficiencias: str(cp.deficiencias, 4000),
-    };
+    const fixed = await askAI({ ...request, prompt: request.prompt + correction(found), deadlineMs: 14000 });
+    return { value: fixed, found: findViolations(toText(fixed), restrictions) };
+  } catch {
+    return { value, found };
+  }
+}
 
-    if (!ai) {
-      return res.json({ ...currentPlan, fallback: true });
-    }
+const reviewNotice = (found: string[]) =>
+  `⚠️ Revise antes de entregar: este texto cita ${found.join(", ")}, que aparece nas restrições do paciente.\n\n`;
 
-    const prompt = `Ajuste clínico de conduta nutricional.
-OBJETIVO: ${objetivo || "Manutenção"}
-RESTRIÇÕES: ${restricoes || "Nenhuma"}
+const FORMAT_RULES =
+  'Escreva em português do Brasil. Use "• " no início de cada item, um item por linha. Não use markdown, asteriscos nem introduções.';
 
-PLANO ATUAL:
-[Plano Alimentar]: ${currentPlan?.mealPlan || ""}
-[Treino]: ${currentPlan?.training || ""}
-[Suplementação]: ${currentPlan?.supplements || ""}
-[Rastreamento Clínico]: ${currentPlan?.deficiencias || ""}
+const CLINICAL_SYSTEM =
+  "Você é nutricionista clínico e apoia um profissional de saúde, que vai revisar tudo antes de entregar ao paciente. " +
+  "Alergias, intolerâncias e restrições têm prioridade absoluta sobre qualquer outro pedido, inclusive nas substituições e nos suplementos. " +
+  "Baseie-se só nos dados informados: não invente exames, diagnósticos nem histórico.";
 
-INSTRUÇÃO DE AJUSTE:
+/** Dados clínicos em texto, para a IA. O nome do paciente não é enviado: ele não ajuda no cálculo. */
+function clinicalSummary(b: any): string {
+  const sexo = str(b.sexo, 20);
+  const kcal = str(b.calorias, 30).replace(/\s*kcal/i, "").trim();
+  const gordura = str(b.percentualGordura, 10);
+  const lines: [string, string][] = [
+    ["Sexo", sexo === "M" ? "Masculino" : sexo === "F" ? "Feminino" : sexo],
+    ["Idade", str(b.idade, 10) && `${str(b.idade, 10)} anos`],
+    ["Peso", str(b.peso, 10) && `${str(b.peso, 10)} kg`],
+    ["Altura", str(b.altura, 10) && `${str(b.altura, 10)} cm`],
+    ["Gordura corporal", gordura && `${gordura}% (${str(b.classificacaoGordura, 60) || "estimada"})`],
+    ["Cintura", str(b.cintura, 10) && `${str(b.cintura, 10)} cm`],
+    ["Abdômen", str(b.abdomen, 10) && `${str(b.abdomen, 10)} cm`],
+    ["Quadril", str(b.quadril, 10) && `${str(b.quadril, 10)} cm`],
+    ["Água por dia", str(b.agua, 10) && `${str(b.agua, 10)} L`],
+    ["Objetivo", str(b.objetivo, 200)],
+    ["Atividade física", str(b.exercicio, 200)],
+    ["Estratégia nutricional", str(b.tipoDieta, 200)],
+    ["Meta calórica diária", kcal && `${kcal} kcal`],
+    ["Alergias e restrições", str(b.restricoes, 1500) || "Nenhuma relatada"],
+    ["Sintomas e queixas", str(b.sintomas, 1500) || "Nenhum relatado"],
+    ["Observações", str(b.observacoes, 2000)],
+    ["Orientações do profissional", str(b.instrucoesIA, 2000)],
+  ];
+  return lines.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n");
+}
+
+/** Restrições + estratégia (ex.: "Vegetariana", "Sem Glúten"), que também proíbem alimentos. */
+const allRestrictions = (b: any) => {
+  const dieta = str(b.tipoDieta, 200);
+  return `${str(b.restricoes, 1500)}\n${/vegan|vegetarian|sem (gl[uú]ten|lactose)/i.test(dieta) ? dieta : ""}`;
+};
+
+// 1. Plano alimentar completo
+// São dois pedidos ao mesmo tempo (cardápio / treino, suplementos e carências): leva metade do tempo.
+app.post("/api/ai/meal-plan", requireNutri, async (req, res) => {
+  const b = req.body || {};
+  if (!isAiConfigured()) return res.json(generateFallbackMealPlan(b));
+
+  const summary = clinicalSummary(b);
+  const restrictions = allRestrictions(b);
+  const kcal = str(b.calorias, 30).replace(/\s*kcal/i, "").trim() || "1800";
+
+  const [meals, extras] = await Promise.allSettled([
+    askChecked(
+      {
+        name: "plano/cardápio",
+        system: CLINICAL_SYSTEM,
+        prompt: `PACIENTE\n${summary}\n\nTAREFA: escreva o cardápio de um dia no campo "mealPlan".
+- De 5 a 6 refeições, cada uma com título e horário: 🌅 Café da Manhã (07:30), 🍎 Lanche da Manhã (10:00), 🍽️ Almoço (12:30), 🥪 Lanche da Tarde (16:00), 🌙 Jantar (19:30), 🍵 Ceia (21:30). Adapte os horários à rotina, se informada.
+- A soma do dia deve ficar próxima de ${kcal} kcal. Coloque a estimativa ao lado do título, ex.: "🍽️ Almoço (12:30) - 480 kcal".
+- Em cada refeição, de 3 a 6 alimentos com quantidade em gramas e medida caseira.
+- Feche cada refeição com uma linha "• Substituições: ..." com 2 trocas equivalentes.
+- Alimentos comuns no Brasil, coerentes com o objetivo, a estratégia e as queixas.
+- Uma linha em branco entre as refeições.
+${FORMAT_RULES}`,
+        schema: objectOf(["mealPlan"]),
+        parse: (t) => {
+          const { mealPlan } = parseFields(t, ["mealPlan"]);
+          if (mealPlan.length < 300) throw new Error("cardápio curto demais");
+          return mealPlan;
+        },
+        temperature: 0.4,
+        hedgeMs: 7000,
+      },
+      restrictions,
+      (v) => v
+    ),
+    askChecked(
+      {
+        name: "plano/treino e suplementos",
+        system: CLINICAL_SYSTEM,
+        prompt: `PACIENTE\n${summary}\n\nTAREFA: preencha os três campos.
+- "training": rotina semanal adequada à idade, ao nível atual, ao objetivo e às queixas (frequência, tipo, duração, intensidade e progressão). De 4 a 6 itens.
+- "supplements": de 2 a 5 suplementos que façam sentido para ESTE paciente, com dose usual segura, horário e motivo em poucas palavras. Se algo depender de exame, diga "após confirmar em exame".
+- "deficiencias": relacione as queixas informadas a possíveis carências, com linguagem de hipótese ("pode sugerir"), e liste os exames úteis para investigar. Sem queixas, diga isso em uma frase e sugira só os exames de rotina.
+${FORMAT_RULES}`,
+        schema: objectOf(["training", "supplements", "deficiencias"]),
+        parse: (t) => parseFields(t, ["training", "supplements", "deficiencias"]),
+        temperature: 0.3,
+        hedgeMs: 7000,
+      },
+      restrictions,
+      (v) => v.supplements
+    ),
+  ]);
+
+  if (meals.status === "rejected") {
+    console.error("[ia] Plano indisponível, usando modelo genérico:", meals.reason?.message);
+    return res.json(generateFallbackMealPlan(b));
+  }
+  if (extras.status === "rejected") console.error("[ia] Parte do plano falhou:", extras.reason?.message);
+
+  const header = `🎯 Dieta baseada em: ${str(b.tipoDieta, 200) || "Padrão (IA Livre)"} | Meta Calórica: ${kcal} kcal\n\n`;
+  const pending = "⚠️ A IA não conseguiu gerar esta parte. Peça em “Revisão com IA” ou preencha manualmente.";
+  const extra: Record<string, string> = extras.status === "fulfilled" ? extras.value.value : {};
+  const extraFound = extras.status === "fulfilled" ? extras.value.found : [];
+  return res.json({
+    mealPlan: header + (meals.value.found.length ? reviewNotice(meals.value.found) : "") + meals.value.value,
+    training: extra.training || pending,
+    supplements: (extraFound.length ? reviewNotice(extraFound) : "") + (extra.supplements || pending),
+    deficiencias: extra.deficiencias || pending,
+    fallback: false,
+  });
+});
+
+// 2. Revisão do plano: a IA devolve SÓ as partes que mudaram (bem mais rápido que reescrever tudo)
+const PLAN_FIELDS = ["mealPlan", "training", "supplements", "deficiencias"] as const;
+app.post("/api/ai/refine-plan", requireNutri, async (req, res) => {
+  const b = req.body || {};
+  const instruction = str(b.instruction, 2000).trim();
+  if (!instruction) return res.status(400).json({ error: "Escreva o que deve mudar no plano." });
+  const cp = b.currentPlan || {};
+  const currentPlan = {
+    mealPlan: str(cp.mealPlan, 12000),
+    training: str(cp.training, 4000),
+    supplements: str(cp.supplements, 4000),
+    deficiencias: str(cp.deficiencias, 4000),
+  };
+  if (!isAiConfigured()) return res.json({ ...currentPlan, fallback: true });
+
+  const restrictions = allRestrictions(b);
+  try {
+    const { value, found } = await askChecked(
+      {
+        name: "revisão",
+        system: CLINICAL_SYSTEM,
+        prompt: `PACIENTE\n${clinicalSummary(b)}\n\nPLANO ATUAL\n[mealPlan]\n${currentPlan.mealPlan}\n\n[training]\n${currentPlan.training}\n\n[supplements]\n${currentPlan.supplements}\n\n[deficiencias]\n${currentPlan.deficiencias}
+
+AJUSTE PEDIDO PELO PROFISSIONAL
 "${instruction}"
 
-Reescreva o plano aplicando com exatidão as alterações solicitadas, preservando os marcadores "•", cabeçalho e tópicos compactos. Não use asteriscos duplos.`;
-
-    const response = await generateWithRetry(ai, {
-      model: GEMINI_MODEL,
-      contents: prompt,
-      config: {
-        systemInstruction: "Retorne o plano clínico revisado estritamente em formato JSON estruturado, direto e sem preâmbulos.",
-        responseMimeType: "application/json",
+TAREFA: aplique o ajuste. Devolva SOMENTE os campos que precisam mudar, cada um com o texto completo e no mesmo formato do original (cabeçalho, títulos, horários e "• "). Mantenha igual tudo o que não foi pedido. Não devolva campos sem mudança.
+${FORMAT_RULES}`,
+        schema: objectOf([...PLAN_FIELDS], []),
+        parse: (t) => {
+          const fields = parseFields(t, []);
+          if (!PLAN_FIELDS.some((f) => fields[f])) throw new Error("nenhuma parte alterada");
+          return fields;
+        },
         temperature: 0.2,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
-        },
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            mealPlan: { type: Type.STRING },
-            training: { type: Type.STRING },
-            supplements: { type: Type.STRING },
-            deficiencias: { type: Type.STRING },
-          },
-          required: ["mealPlan", "training", "supplements", "deficiencias"],
-        },
+        hedgeMs: 7000,
+        deadlineMs: 26000,
       },
-    });
-
-    const text = response.text?.trim();
-    if (!text) {
-      return res.json({ ...currentPlan, fallback: true });
-    }
-    const data = JSON.parse(text);
-    return res.json({ ...data, fallback: false });
+      restrictions,
+      (v) => `${v.mealPlan || ""}\n${v.supplements || ""}`
+    );
+    const next: Record<string, string> = { ...currentPlan };
+    for (const f of PLAN_FIELDS) if (value[f]) next[f] = value[f];
+    if (found.length) next.mealPlan = reviewNotice(found) + next.mealPlan;
+    return res.json({ ...next, fallback: false });
   } catch (error: any) {
-    console.error("Erro na revisão mágica, mantendo base do plano:", error?.message || error);
-    // Devolve o plano original sem alterações e avisa que a IA falhou
+    console.error("[ia] Revisão falhou:", error?.message || error);
     return res.status(502).json({ error: "A IA não conseguiu revisar o plano agora. Nada foi alterado; tente novamente." });
   }
 });
 
-// 3. Smart Kitchen (Receitas Saudáveis)
+// 3. Receitas
 // Quantas receitas o paciente ainda pode gerar hoje
 app.get("/api/ai/recipes/quota", async (req, res) => {
   const user = (req as any).user as AuthedUser;
@@ -488,18 +519,51 @@ app.get("/api/ai/recipes/quota", async (req, res) => {
   return res.json({ limit: PATIENT_DAILY_RECIPE_LIMIT, used, remaining: Math.max(0, PATIENT_DAILY_RECIPE_LIMIT - used) });
 });
 
+/** Última consulta do paciente, lida direto do banco (só do profissional que é dono dele). */
+async function getLatestConsultation(patientCode: string, ownerId: string): Promise<any | null> {
+  const { data, error } = await supabaseAdmin!
+    .from("reports")
+    .select("data, date")
+    .eq("patient_code", patientCode)
+    .eq("nutri_id", ownerId)
+    .order("date", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  return (data?.[0] as any)?.data || null;
+}
+
+const RECIPE_FIELDS = ["nome", "tempo", "ingredientes", "preparo", "nutricao", "motivo"];
+
 app.post("/api/ai/recipes", async (req, res) => {
   const user = (req as any).user as AuthedUser;
-  const recipeQuery = str(req.body?.prompt, 500);
-  const objetivo = str(req.body?.objetivo, 200);
-  const restricoes = str(req.body?.restricoes, 1500);
+  const isPatient = user.role === "patient";
+  const recipeQuery = str(req.body?.prompt, 500).trim();
+  const avoid = (Array.isArray(req.body?.avoid) ? req.body.avoid : []).slice(0, 20).map((n: unknown) => str(n, 120));
   let count = Math.min(4, Math.max(1, parseInt(String(req.body?.count ?? 2), 10) || 2));
+
+  // O paciente só pode usar a própria consulta; o profissional escolhe um dos pacientes dele
+  const patientCode = isPatient ? user.patientCode : normalizePatientCode(str(req.body?.patientCode, 40)) || null;
+  if (isPatient && !patientCode) return res.status(403).json({ error: "Paciente sem código vinculado." });
+
+  let consultation: any = null;
+  let used = 0;
+  try {
+    [consultation, used] = await Promise.all([
+      patientCode && user.ownerId ? getLatestConsultation(patientCode, user.ownerId) : null,
+      isPatient ? getRecipeUsage(patientCode!) : 0,
+    ]);
+  } catch (e: any) {
+    // Sem a consulta não dá para conferir alergias: melhor não gerar
+    console.error("[ia] Falha ao ler a consulta:", e?.message || e);
+    return res.status(503).json({ error: "Não foi possível abrir a consulta do paciente agora. Tente novamente." });
+  }
+  if (patientCode && !consultation) {
+    return res.status(404).json({ error: "Este paciente ainda não tem uma consulta registrada." });
+  }
 
   // Paciente: limite diário conferido AQUI no servidor (não dá para burlar pelo navegador)
   let remaining: number | null = null;
-  if (user.role === "patient") {
-    if (!user.patientCode) return res.status(403).json({ error: "Paciente sem código vinculado." });
-    const used = await getRecipeUsage(user.patientCode);
+  if (isPatient) {
     remaining = Math.max(0, PATIENT_DAILY_RECIPE_LIMIT - used);
     if (remaining <= 0) {
       return res.status(429).json({
@@ -510,229 +574,148 @@ app.post("/api/ai/recipes", async (req, res) => {
     count = Math.min(count, remaining);
   }
 
-  const finish = async (recipes: any[], fallback: boolean) => {
-    if (user.role === "patient" && user.patientCode && !fallback) {
-      const used = await addRecipeUsage(user.patientCode, recipes.length);
-      remaining = Math.max(0, PATIENT_DAILY_RECIPE_LIMIT - used);
+  const form = consultation?.formData || {};
+  const restrictions = allRestrictions(form);
+  const recipeText = (r: any) => `${r.nome}\n${r.ingredientes}\n${r.preparo}`;
+  const isSafe = (r: any) => findViolations(recipeText(r), restrictions).length === 0;
+
+  const useFallback = () => {
+    const recipes = generateFallbackRecipes(recipeQuery, 2).filter(isSafe).slice(0, count);
+    if (!recipes.length) {
+      return res.status(503).json({ error: "A IA está indisponível agora. Tente novamente em alguns instantes.", remaining });
     }
-    return res.json({ recipes, fallback, remaining });
+    return res.json({ recipes, fallback: true, remaining });
   };
+  if (!isAiConfigured()) return useFallback();
 
+  const plan = str(consultation?.aiData?.mealPlan || consultation?.aiMealPlan, 3500);
   try {
-    const ai = getGeminiClient();
-
-    if (!ai) {
-      return finish(generateFallbackRecipes(recipeQuery || "", count), true);
-    }
-
-    const prompt = `Chef gourmet funcional e nutricionista.
-Objetivo: ${objetivo || "Alimentação Saudável e Equilibrada"}
-Restrições: ${restricoes || "Nenhuma"}
-Pedido: "${recipeQuery}"
-Quantidade exata: ${count}
-
-Crie ${count} receitas inovadoras, práticas e funcionais.
-Para cada receita:
-- nome apetitoso
-- tempo estimado (ex: 15 min)
-- ingredientes em lista com marcadores "• "
-- modo de preparo passo a passo direto
-- informação nutricional aproximada (calorias, proteínas, carboidratos, gorduras boas e fibras).
-Sem asteriscos de markdown (**).`;
-
-    const response = await generateWithRetry(ai, {
-      model: GEMINI_MODEL,
-      contents: prompt,
-      config: {
-        systemInstruction: "Retorne exclusivamente a lista JSON com as receitas solicitadas, sem preâmbulos.",
-        responseMimeType: "application/json",
-        temperature: 0.2,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
-        },
-        responseSchema: {
+    const { value } = await askChecked(
+      {
+        name: "receitas",
+        system:
+          "Você é nutricionista e chef. Cria receitas caseiras brasileiras, práticas e corretas. " +
+          "Alergias, intolerâncias e restrições têm prioridade absoluta: se o pedido entrar em conflito com elas, adapte a receita e nunca use o ingrediente proibido, nem como opcional.",
+        prompt: `${consultation ? `CONSULTA DO PACIENTE\n${clinicalSummary(form)}\n\nPLANO ALIMENTAR ATUAL\n${plan || "Não informado"}\n\n` : ""}PEDIDO: ${
+          recipeQuery || (consultation ? "receitas que ajudem a seguir o plano alimentar atual, para refeições diferentes do dia" : "receitas equilibradas para o dia a dia")
+        }
+${avoid.length ? `NÃO REPITA: ${avoid.join("; ")}\n` : ""}
+TAREFA: crie exatamente ${count} receita(s), diferentes entre si, com porção para 1 pessoa.
+- ${consultation ? "Cada receita deve caber nas calorias de uma refeição do plano e servir ao objetivo, à estratégia e às queixas." : "Receitas equilibradas."}
+- "tempo": ex. "15 min".
+- "ingredientes": um por linha, com "• " e quantidade em medida caseira e gramas.
+- "preparo": passos numerados, um por linha, curtos.
+- "nutricao": exatamente neste formato: "Aprox. 320 kcal • 25g Proteínas • 30g Carboidratos • 10g Gorduras • 6g Fibras", coerente com os ingredientes.
+- "motivo": uma frase curta e simples dizendo por que ela combina com ${consultation ? "este paciente (objetivo, plano ou queixa). Fale com \"você\" e não prometa cura" : "uma alimentação equilibrada"}.
+Escreva em português do Brasil, sem markdown.`,
+        schema: {
           type: Type.OBJECT,
-          properties: {
-            recipes: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  nome: { type: Type.STRING },
-                  tempo: { type: Type.STRING },
-                  ingredientes: { type: Type.STRING },
-                  preparo: { type: Type.STRING },
-                  nutricao: { type: Type.STRING },
-                },
-                required: ["nome", "tempo", "ingredientes", "preparo", "nutricao"],
-              },
-            },
-          },
+          properties: { recipes: { type: Type.ARRAY, items: objectOf(RECIPE_FIELDS) } },
           required: ["recipes"],
         },
+        parse: (t) => {
+          const list = JSON.parse(t)?.recipes;
+          if (!Array.isArray(list)) throw new Error("formato inesperado");
+          const ok = list
+            .filter((r: any) => RECIPE_FIELDS.slice(0, 5).every((f) => typeof r?.[f] === "string" && r[f].trim()))
+            .map((r: any) => Object.fromEntries(RECIPE_FIELDS.map((f) => [f, clean(r[f])])) as Record<string, string>);
+          if (!ok.length) throw new Error("nenhuma receita completa");
+          return ok.slice(0, count);
+        },
+        temperature: 0.8,
+        hedgeMs: 5500,
       },
-    });
+      restrictions,
+      (list) => list.map(recipeText).join("\n")
+    );
 
-    const text = response.text?.trim();
-    if (!text) {
-      return finish(generateFallbackRecipes(recipeQuery || "", count), true);
+    // Se ainda sobrou alguma com ingrediente proibido, ela não chega ao usuário
+    const recipes = value.filter(isSafe);
+    if (!recipes.length) return useFallback();
+    if (isPatient) {
+      await saveUsage(patientCode!, used + recipes.length).catch((e) => console.warn("[ia] Falha ao contar receitas:", e?.message || e));
+      remaining = Math.max(0, PATIENT_DAILY_RECIPE_LIMIT - used - recipes.length);
     }
-    const data = JSON.parse(text);
-    const recipes = Array.isArray(data?.recipes) ? data.recipes.slice(0, count) : [];
-    return finish(recipes, false);
+    return res.json({ recipes, fallback: false, remaining });
   } catch (error: any) {
-    console.error("Erro ao gerar receitas com Gemini, aplicando receitas funcionais:", error?.message || error);
-    return finish(generateFallbackRecipes(recipeQuery || "", count), true);
+    console.error("[ia] Receitas falharam:", error?.message || error);
+    return useFallback();
   }
 });
 
-// Intent-aware and dynamic fallback generator
-function getFallbackByIntent(pName: string, pIntent?: string, pMode?: string) {
-  const name = pName || "";
-  if (pMode === "patient-direct") {
-    return `Olá, ${name}! Estou analisando seu plano alimentar ativo. Lembre-se de manter uma excelente hidratação ao longo do dia e seguir as porções recomendadas. Caso precise de uma substituição imediata, priorize fontes com perfil nutricional equivalente! ✨`;
-  }
-  switch (pIntent) {
-    case "substitution":
-      return `Olá ${name}! Para substituições no seu cardápio, priorize opções do mesmo grupo alimentar e com aporte calórico e proteico semelhante (ex.: trocar ovos por queijo magro tipo ricota ou tofu temperado; arroz por mandioca ou batata-doce). Me conte o que você tem disponível na sua cozinha para definirmos a melhor alternativa! 🥑✨`;
-    case "motivation":
-      return `Olá ${name}! Fico muito feliz em ver seu empenho e dedicação! Lembre-se que cada escolha saudável diária constrói seu resultado a longo prazo. Consistência e paciência superam qualquer perfeição. Estou 100% com você nessa jornada! 💪✨`;
-    case "symptoms":
-      return `Olá ${name}! Essa queixa que você relatou pode ocorrer em fases de adaptação metabólica ou ajustes de fibras. Beba bastante água ao longo do dia, mastigue devagar e evite alimentos ultraprocessados. Se o desconforto continuar, vamos investigar mais a fundo na consulta! 💧🌿`;
-    case "schedule":
-      return `Olá ${name}! Entendo perfeitamente que imprevistos na rotina acontecem. Podemos ajustar os horários das suas refeições para se encaixarem melhor no seu dia, mantendo os intervalos entre 3h e 4h e priorizando lanches fáceis de transportar. Como está sua rotina hoje? ⏰✨`;
-    default:
-      return `Olá ${name}! Analisei sua mensagem com atenção. É muito importante mantermos esse alinhamento constante para garantir que seu plano alimentar seja prazeroso e sustentável. Conte comigo para tirar qualquer dúvida ou ajustar detalhes! ✨`;
-  }
-}
+// 4. Sugestão de resposta no chat (o profissional sempre revisa antes de enviar)
+const CHAT_FOCUS: Record<string, string> = {
+  substitution:
+    "SUBSTITUIÇÃO: ofereça 2 ou 3 trocas equivalentes ao que está no plano, com a porção de cada uma.",
+  motivation:
+    "MOTIVAÇÃO: reconheça o esforço com algo concreto da conversa ou do objetivo e proponha um próximo passo pequeno.",
+  symptoms:
+    "SINTOMA: acolha, dê uma orientação simples e segura e faça uma pergunta que ajude a entender o caso. Não dê diagnóstico. Se houver sinal de alerta (dor forte, falta de ar, desmaio, sangue, reação alérgica, vômito persistente), oriente procurar atendimento de urgência agora.",
+  schedule:
+    "ROTINA: ajude a encaixar as refeições do plano no horário da pessoa, com opções fáceis de levar.",
+  general: "RESPOSTA DIRETA: responda ao que foi perguntado na última mensagem.",
+};
 
-// 4. Smart Chat Suggestion & AI Virtual Assistant for Nutritionist and Patient
 app.post("/api/ai/chat-suggest", requireNutri, async (req, res) => {
   const user = (req as any).user as AuthedUser;
+  const b = req.body || {};
+  const unavailable = () => res.status(502).json({ error: "A IA não respondeu agora. Tente novamente em alguns instantes." });
+  if (!isAiConfigured()) return unavailable();
+
+  const firstName = str(b.patientName, 120).trim().split(/\s+/)[0] || "";
+  const history = (Array.isArray(b.recentMessages) ? b.recentMessages : [])
+    .slice(-8)
+    .map((m: any) => {
+      const text = str(m?.text, 600).replace(/\s+/g, " ").trim();
+      const photo = m?.hasImage ? "[enviou uma foto] " : "";
+      return text || photo ? `${m?.sender === "patient" ? "Paciente" : "Profissional"}: ${photo}${text}` : "";
+    })
+    .filter(Boolean)
+    .join("\n");
+  const focus = CHAT_FOCUS[b.intent] || CHAT_FOCUS.general;
+
   try {
-    const ai = getGeminiClient();
-    const b = req.body || {};
-    const lastPatientMessage = str(b.lastPatientMessage, 1000);
-    const patientName = str(b.patientName, 120);
-    const objetivo = str(b.objetivo, 200);
-    const restricoes = str(b.restricoes, 1500);
-    const sintomas = str(b.sintomas, 1500);
-    const lastMealPlanSummary = str(b.lastMealPlanSummary, 600);
-    const recentMessages = Array.isArray(b.recentMessages) ? b.recentMessages.slice(-5) : [];
-    const mode = b.mode === "patient-direct" ? "patient-direct" : "nutri-suggestion";
-    const intent = ["substitution", "motivation", "symptoms", "schedule", "general"].includes(b.intent) ? b.intent : "general";
+    const { value, found } = await askChecked(
+      {
+        name: "chat",
+        system: `Você escreve rascunhos de mensagem em nome de ${user.professionalName} (${user.professionalTitle}) para um paciente. O profissional revisa antes de enviar. Alergias e restrições têm prioridade absoluta.`,
+        prompt: `PACIENTE${firstName ? ` (chame de ${firstName})` : ""}\n${clinicalSummary(b)}
 
-    const defaultFallback = getFallbackByIntent(patientName, intent, mode);
+PLANO ALIMENTAR ATUAL
+${str(b.mealPlan, 5000) || "Não informado"}
 
-    if (!ai) {
-      return res.json({ suggestion: defaultFallback, fallback: true });
-    }
+CONVERSA (da mais antiga para a mais recente)
+${history || "Ainda não há mensagens: escreva uma mensagem curta para abrir a conversa e perguntar como está a adaptação ao plano."}
 
-    // Format recent conversation context (up to last 5 messages)
-    const contextLines = Array.isArray(recentMessages) && recentMessages.length > 0
-      ? recentMessages
-          .slice(-5)
-          .map((m: any) => `${m.sender === "patient" ? (patientName || "Paciente") : user.professionalName}: "${str(m?.text, 600).replace(/\n/g, " ")}"`)
-          .join("\n")
-      : "";
+FOCO
+${focus}
 
-    let intentInstruction = "";
-    if (intent === "substitution") {
-      intentInstruction = `FOCO DA RESPOSTA (SUBSTITUIÇÃO DE ALIMENTOS & TROCAS PRÁTICAS):
-- O paciente tem dúvida sobre o que comer ou trocar.
-- Apresente 2 a 3 opções práticas e equivalentes do mesmo grupo de nutrientes (ex: proteína por proteína de valor biológico semelhante, carbo complexo por carbo complexo).
-- Indique porções claras e práticas (ex: gramas, colheres ou unidades).
-- Respeite RIGOROSAMENTE as restrições alimentares do paciente (${restricoes || "nenhuma restrição relatada"}).
-- Incentive dizendo que flexibilidade inteligente garante constância e prazer no plano!`;
-    } else if (intent === "motivation") {
-      intentInstruction = `FOCO DA RESPOSTA (MOTIVAÇÃO, REFORÇO POSITIVO & ADESÃO):
-- O paciente precisa de incentivo, acolhimento ou celebração de progresso.
-- Elogie o compromisso de manter o contato e o foco no objetivo (${objetivo || "saúde e qualidade de vida"}).
-- Traga uma mensagem inspiradora, lembrando que a consistência diária vence o imediatismo.
-- Finalize com energia acolhedora e palavras de encorajamento profissional!`;
-    } else if (intent === "symptoms") {
-      intentInstruction = `FOCO DA RESPOSTA (ESCLARECER SINTOMA / QUEIXA CLÍNICA):
-- O paciente está relatando desconforto, adaptação metabólica, inchaço, intestino preso, dor de cabeça leve ou fraqueza.
-- Acolha a queixa e explique com clareza a fisiologia habitual em fases de mudança alimentar.
-- Destaque o papel fundamental da hidratação com água, mastigação calma e reposição de eletrólitos/fibras.
-- Oriente com segurança clínica quando procurar atendimento presencial caso o sintoma persista ou se intensifique.`;
-    } else if (intent === "schedule") {
-      intentInstruction = `FOCO DA RESPOSTA (AJUSTE DE HORÁRIOS & ROTINA DE TRABALHO):
-- O paciente tem rotina corrida, reuniões, viagens ou horários variáveis de estudo/trabalho.
-- Dê orientações práticas para adaptar o horário das refeições sem pular nutrientes importantes.
-- Sugira preparações fáceis "para levar" ou opções que não estraguem com facilidade fora da geladeira.
-- Enfatize a tranquilidade de adaptar a dieta à vida real do paciente, e não o oposto.`;
-    } else {
-      intentInstruction = `FOCO DA RESPOSTA (RESPOSTA COMPLETA & ORIENTAÇÃO NUTRICIONAL GERAL):
-- Responda de forma abrangente, empática e acolhedora à última mensagem do paciente.
-- Conecte suas orientações ao objetivo clínico do paciente (${objetivo || "saúde e qualidade de vida"}).`;
-    }
-
-    const isPatientDirect = mode === "patient-direct";
-    const entropyId = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-
-    const prompt = `Você é ${user.professionalName} (${user.professionalTitle}), profissional de saúde especialista em nutrição.
-[Atendimento clínico ID: ${entropyId}]
-${isPatientDirect ? "O paciente está interagindo no portal para tirar uma dúvida imediata." : "O profissional quer enviar uma resposta profissional, humana, acolhedora e personalizada para o paciente no chat."}
-
-DADOS DO PACIENTE:
-- Nome: ${patientName || "Paciente"}
-- Objetivo Clínico: ${objetivo || "Saúde e bem-estar"}
-- Restrições Alimentares / Alergias: ${restricoes || "Nenhuma relatada"}
-- Sintomas / Queixas Clínicas: ${sintomas || "Nenhum"}
-- Resumo do Plano Alimentar Ativo: ${lastMealPlanSummary || "Plano nutricional ativo balanceado"}
-
-${contextLines ? `HISTÓRICO RECENTE DO CHAT:\n${contextLines}\n` : ""}
-ÚLTIMA MENSAGEM DO PACIENTE:
-"${lastPatientMessage || "Olá Dra! Gostaria de tirar uma dúvida sobre meu plano alimentar."}"
-
-${intentInstruction}
-
-DIRETRIZES OBRIGATÓRIAS:
-1. Responda em português do Brasil com tom acolhedor, altamente profissional, empático, claro e seguro. Use 1 a 3 emojis pertinentes.
-2. Seja DINÂMICA, NATURAL e ESPECÍFICA para a mensagem recebida. NUNCA use respostas genéricas de robô ou frases clichês repetitivas. Varie a construção das frases e as saudações.
-3. ATENÇÃO MÁXIMA ÀS RESTRIÇÕES: NUNCA sugira alimentos que violem as restrições alimentares ou alergias do paciente (${restricoes || "nenhuma"}).
-4. Se o paciente enviou ou mencionou foto de prato/refeição, elogie a escolha, comente sobre a composição de cores, vegetais e fontes proteicas.
-5. Mantenha a resposta com tamanho ideal para mensagem de chat (máximo de 2 a 3 parágrafos concisos e agradáveis de ler).`;
-
-    const response = await generateWithRetry(ai, {
-      model: GEMINI_MODEL,
-      contents: prompt,
-      config: {
-        systemInstruction:
-          `${user.professionalTitle} ${user.professionalName}. Retorne exclusivamente JSON com o campo 'suggestion'. Forneça sempre respostas clínicas únicas, empáticas, bem estruturadas e diretamente alinhadas ao foco clínico solicitado.`,
-        responseMimeType: "application/json",
+TAREFA: escreva a próxima mensagem do profissional.
+- Português do Brasil, natural e acolhedor, como em um aplicativo de mensagens. De 2 a 5 frases curtas, no máximo 2 emojis.
+- Use o plano e a conversa. Não repita saudação se a conversa já está em andamento.
+- Se houver foto, o profissional vai olhar por conta própria: não descreva nem elogie o conteúdo e não diga que não consegue ver. Agradeça o envio e pergunte algo útil sobre a refeição (ex.: horário, porção, saciedade).
+- Não invente informações, consultas marcadas nem promessas de resultado.
+- Responda só com o texto da mensagem, sem aspas e sem markdown.`,
+        parse: (t) => {
+          const text = clean(t).replace(/^["“]|["”]$/g, "").trim();
+          if (!text) throw new Error("mensagem vazia");
+          return text;
+        },
         temperature: 0.7,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.LOW,
-        },
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            suggestion: { type: Type.STRING },
-          },
-          required: ["suggestion"],
-        },
+        maxOutputTokens: 1500,
+        hedgeMs: 3500,
+        deadlineMs: 16000,
       },
+      allRestrictions(b),
+      (v) => v
+    );
+    return res.json({
+      suggestion: value,
+      warning: found.length ? `Atenção: a sugestão cita ${found.join(", ")}, que aparece nas restrições do paciente.` : undefined,
     });
-
-    const text = response.text?.trim();
-    if (text) {
-      try {
-        const parsed = JSON.parse(text);
-        if (parsed.suggestion) {
-          return res.json({ suggestion: parsed.suggestion.trim() });
-        }
-      } catch {
-        return res.json({ suggestion: text });
-      }
-    }
-
-    return res.json({ suggestion: defaultFallback, fallback: true });
   } catch (error: any) {
-    console.error("Erro ao sugerir resposta de chat:", error?.message || error);
-    const fallback = getFallbackByIntent(str(req.body?.patientName, 120), req.body?.intent, req.body?.mode);
-    return res.json({ suggestion: fallback, fallback: true });
+    console.error("[ia] Chat falhou:", error?.message || error);
+    return unavailable();
   }
 });
 

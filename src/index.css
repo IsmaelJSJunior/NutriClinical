@@ -382,6 +382,19 @@ input:-webkit-autofill {
   animation: view-in 0.42s var(--ease-out-soft) both;
 }
 
+/* Todo botão que surge na tela aparece com suavidade, em vez de "piscar" */
+@keyframes button-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+@layer base {
+  button {
+    animation: button-in 0.32s var(--ease-out-soft);
+  }
+}
+
 /* Componentes reutilizáveis (classes curtas usadas em todo o app) */
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-all duration-300 select-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-50;

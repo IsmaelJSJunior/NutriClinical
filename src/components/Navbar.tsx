@@ -183,6 +183,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   if (role === 'guest') return null;
 
   const isPro = role === 'nutri' || role === 'admin';
+  const canGoBack = isPro && currentView !== 'dashboard';
 
   const isActive = (item: (typeof NAV_ITEMS)[number]) =>
     item.match ? item.match.includes(currentView) : currentView === item.view;
@@ -195,30 +196,34 @@ export const Navbar: React.FC<NavbarProps> = ({
         }`}
       >
         <div className={`mx-auto grid h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 ${isPro ? 'grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_1fr]' : 'grid-cols-[1fr_auto]'}`}>
-          <div className="flex min-w-0 items-center gap-2">
-            {isPro && currentView !== 'dashboard' && (
-              <button
-                onClick={onBack || (() => onNavigate('dashboard'))}
-                className="-ml-2 rounded-full p-2 text-slate-600 transition hover:bg-slate-900/5 hover:text-ink lg:hidden"
-                aria-label="Voltar"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </button>
-            )}
+          <div className="flex min-w-0 items-center">
+            {/* A seta abre espaço aos poucos, empurrando a marca com suavidade */}
+            <AnimatePresence initial={false}>
+              {canGoBack && (
+                <motion.div
+                  key="voltar"
+                  className="shrink-0 overflow-hidden lg:hidden"
+                  initial={{ width: 0, marginLeft: 0, opacity: 0 }}
+                  animate={{ width: 44, marginLeft: -8, opacity: 1 }}
+                  exit={{ width: 0, marginLeft: 0, opacity: 0 }}
+                  transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <button
+                    onClick={onBack || (() => onNavigate('dashboard'))}
+                    className="rounded-full p-2 text-slate-600 transition hover:bg-slate-900/5 hover:text-ink"
+                    aria-label="Voltar"
+                  >
+                    <ArrowLeft className="h-5 w-5" />
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
             <button
               onClick={() => onNavigate(role === 'patient' ? 'patient-portal' : 'dashboard')}
               className="flex shrink-0 items-center rounded-lg"
               aria-label="Ir para o início"
             >
-              {isPro && currentView !== 'dashboard' ? (
-                <>
-                  {/* em telas muito estreitas, com a seta de voltar, fica só o símbolo */}
-                  <Brand size="sm" markOnly className="min-[360px]:hidden" />
-                  <Brand size="sm" className="max-[359px]:hidden" />
-                </>
-              ) : (
-                <Brand size="sm" />
-              )}
+              <Brand size="sm" collapsed={canGoBack} />
             </button>
           </div>
 

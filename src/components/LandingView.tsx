@@ -21,6 +21,8 @@ import {
   Menu,
   MessageCircle,
   Ruler,
+  Flame,
+  BedDouble,
   ShieldCheck,
   Utensils,
   ChefHat,
@@ -155,7 +157,18 @@ const LandingHeader: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOpenPat
             aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
             aria-expanded={menuOpen}
           >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={menuOpen ? 'fechar' : 'abrir'}
+                className="block"
+                initial={{ opacity: 0, rotate: menuOpen ? -45 : 45 }}
+                animate={{ opacity: 1, rotate: 0 }}
+                exit={{ opacity: 0, rotate: menuOpen ? 45 : -45 }}
+                transition={{ duration: 0.14 }}
+              >
+                {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </motion.span>
+            </AnimatePresence>
           </button>
         </div>
       </div>
@@ -276,31 +289,11 @@ const FeatureVisual: React.FC<{ kind: string }> = ({ kind }) => {
   return <ExportSnippet />;
 };
 
-const FORMULAS = [
-  {
-    name: 'Harris-Benedict',
-    use: 'Taxa metabólica basal',
-    expr: '655,1 + 9,563P + 1,85A − 4,676I',
-    note: 'Equação feminina · fatores de atividade e injúria',
-  },
-  {
-    name: 'Jackson & Pollock + Siri',
-    use: '% de gordura corporal',
-    expr: 'DC = 1,097 − 0,00046971·Σ7 + …',
-    note: '7 dobras, por sexo e idade',
-  },
-  {
-    name: 'Chumlea',
-    use: 'Peso e altura estimados',
-    expr: 'Peso = (AJ·a) + (CB·b) − c',
-    note: 'Tabela completa por sexo, etnia e idade',
-  },
-  {
-    name: 'Terapia enteral',
-    use: 'Vazão da dieta',
-    expr: 'GET ÷ densidade ÷ horas',
-    note: 'Densidade e tempo de infusão configuráveis',
-  },
+const CALCULATIONS = [
+  { icon: Flame, name: 'Gasto energético', text: 'Meta calórica conforme a rotina e o objetivo do paciente.' },
+  { icon: Ruler, name: 'Composição corporal', text: 'Percentual de gordura e IMC, com a evolução entre consultas.' },
+  { icon: BedDouble, name: 'Pacientes acamados', text: 'Estimativa de peso e altura quando não dá para medir.' },
+  { icon: Droplets, name: 'Terapia enteral', text: 'Volume e velocidade da dieta para o tempo de infusão.' },
 ];
 
 const STEPS = [
@@ -481,7 +474,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
               transition={{ duration: 1, delay: 0.72 }}
               className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[13px] text-slate-500"
             >
-              {['Dados separados por profissional', 'Fórmulas visíveis', 'Funciona no celular'].map((t) => (
+              {['Dados separados por profissional', 'Cálculos automáticos', 'Funciona no celular'].map((t) => (
                 <span key={t} className="inline-flex items-center gap-1.5">
                   <Check className="h-4 w-4 text-brand-600" />
                   {t}
@@ -560,37 +553,24 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
               eyebrow="Cálculos clínicos"
               title={
                 <>
-                  Números que você <span className="text-brand-700">confere</span>, não que você precisa adivinhar.
+                  As contas da consulta, <span className="text-brand-700">prontas na hora</span>.
                 </>
               }
-              text="Cada resultado mostra a equação usada. A calculadora cobre gasto energético, composição corporal, estimativas para pacientes acamados e terapia nutricional enteral."
+              text="Preencha as medidas e veja o resultado enquanto atende. São equações reconhecidas na prática clínica."
             />
-            <Reveal delay={0.15}>
-              <ul className="mt-4 space-y-2 text-[14.5px] text-slate-700">
-                {['Vírgula ou ponto: os campos aceitam os dois', 'Altura em metros convertida automaticamente', 'Sem valores “escondidos”: falta dado, o sistema avisa'].map(
-                  (t) => (
-                    <li key={t} className="flex items-start gap-3">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-800">
-                        <Check className="h-3 w-3" strokeWidth={3} />
-                      </span>
-                      {t}
-                    </li>
-                  )
-                )}
-              </ul>
-            </Reveal>
           </div>
 
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-            {FORMULAS.map((f, i) => (
-              <Reveal key={f.name} delay={0.08 * i} className="min-w-0">
-                <div className="card relative h-full overflow-hidden p-4">
-                  <div className="text-[12.5px] font-medium text-copper-700">{f.use}</div>
-                  <div className="mt-0.5 text-[17px] font-semibold text-ink">{f.name}</div>
-                  <div className="mt-2.5 break-words rounded-lg bg-slate-50 px-3 py-2 text-[12.5px] text-slate-700 ring-1 ring-slate-900/5">
-                    {f.expr}
+            {CALCULATIONS.map(({ icon: Icon, name, text }, i) => (
+              <Reveal key={name} delay={0.08 * i} className="min-w-0">
+                <div className="card flex h-full items-start gap-3.5 p-4">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-[16px] font-semibold text-ink">{name}</h3>
+                    <p className="mt-0.5 text-[13.5px] leading-relaxed text-slate-600">{text}</p>
                   </div>
-                  <div className="mt-2 text-[12.5px] text-slate-500">{f.note}</div>
                 </div>
               </Reveal>
             ))}
@@ -718,7 +698,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
           <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 rounded-3xl bg-brand-100 px-5 py-6 text-center sm:flex-row sm:px-8 sm:text-left">
             <img src="/brand/logo-128.webp" alt="" aria-hidden className="h-14 w-14 shrink-0 rounded-full bg-white p-1" />
             <div className="min-w-0 flex-1">
-              <h2 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">Pronto para atender com mais calma?</h2>
+              <h2 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">Seu consultório a um clique.</h2>
               <p className="mt-1 text-[14.5px] text-slate-600">
                 Entre com os dados de acesso que você recebeu do administrador da plataforma.
               </p>

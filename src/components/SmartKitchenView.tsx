@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   UtensilsCrossed,
-  ArrowLeft,
   Clock,
   Flame,
   Plus,
@@ -20,21 +19,27 @@ import {
   CakeSlice,
   Lightbulb,
   ChevronDown,
+  ClipboardCheck,
 } from 'lucide-react';
-import { RecipeItem } from '../types';
+import { RecipeItem, ReportRecord } from '../types';
 import { requestRecipesAI, getRecipeQuota } from '../services/ai';
 import { dataStore } from '../services/storage';
+import { getAuthState } from '../services/auth';
 import { BlockCopyButton } from './BlockCopyButton';
+import { CustomSelect } from './CustomSelect';
 
 interface SmartKitchenViewProps {
-  onBack: () => void;
-  patientGoal?: string;
-  patientRestrictions?: string;
+  /** Consultas: as do paciente logado (portal) ou as de todos os pacientes (profissional). */
+  reports: ReportRecord[];
   isPatientPortal?: boolean;
   patientCode?: string;
 }
 
-const SAVED_RECIPES_KEY = 'nutriclinical_saved_recipes_v1';
+const NO_PATIENT = 'geral';
+
+/** Últimas receitas geradas nesta visita, para não sumirem ao trocar de tela. */
+const lastRecipes = new Map<string, RecipeItem[]>();
+const memoryKey = (code: string) => `${getAuthState().userId}:${code}`;
 
 const RECIPE_CATEGORIES = [
   { label: 'Populares', query: 'Receitas funcionais populares, equilibradas e práticas para o dia a dia', icon: Flame },
@@ -47,17 +52,23 @@ const RECIPE_CATEGORIES = [
 ];
 
 const QUICK_PROMPTS = [
-  'Café da manhã rico em proteínas e sem lactose',
-  'Jantar low carb rápido em menos de 20 minutos',
-  'Sobremesa saudável funcional sem açúcar com cacau',
-  'Lanche da tarde prático para levar ao trabalho',
-  'Almoço pós-treino para hipertrofia com frango e batata doce',
-  'Opção vegetariana balanceada com alto teor de ferro',
+  'Café da manhã rico em proteínas',
+  'Jantar leve em menos de 20 minutos',
+  'Sobremesa sem açúcar refinado',
+  'Lanche prático para levar ao trabalho',
+  'Refeição pós-treino',
+  'Prato vegetariano rico em ferro',
 ];
 
 /** Valor nutricional sempre visível; ingredientes e preparo abrem ao clicar. */
-const RecipeBody: React.FC<{ recipe: { ingredientes: string; preparo: string; nutricao: string } }> = ({ recipe }) => (
+const RecipeBody: React.FC<{ recipe: RecipeItem }> = ({ recipe }) => (
   <>
+    {recipe.motivo && (
+      <p className="flex items-start gap-2 text-[13px] leading-relaxed text-slate-600">
+        <ClipboardCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+        {recipe.motivo}
+      </p>
+    )}
     <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900">{recipe.nutricao}</p>
     <details className="group">
       <summary className="flex cursor-pointer list-none items-center gap-1 py-1 text-[13px] font-medium text-brand-700 [&::-webkit-details-marker]:hidden">
@@ -80,12 +91,34 @@ const RecipeBody: React.FC<{ recipe: { ingredientes: string; preparo: string; nu
 );
 
 export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
-  onBack,
-  patientGoal,
-  patientRestrictions,
+  reports,
   isPatientPortal = false,
-  patientCode,
+  patientCode = '',
 }) => {
+  // Última consulta de cada paciente
+  const latestByPatient = useMemo(() => {
+    const map = new Map<string, ReportRecord>();
+    for (const rep of reports) {
+      const code = rep.patientCode.toUpperCase();
+      const current = map.get(code);
+      if (!current || new Date(rep.date) > new Date(current.date)) map.set(code, rep);
+    }
+    return map;
+  }, [reports]);
+  const patientOptions = useMemo(
+    () => [
+      { value: NO_PATIENT, label: 'Nenhum (receitas gerais)' },
+      ...[...latestByPatient.values()]
+        .sort((a, b) => a.formData.nome.localeCompare(b.formData.nome, 'pt-BR'))
+        .map((rep) => ({ value: rep.patientCode.toUpperCase(), label: rep.formData.nome })),
+    ],
+    [latestByPatient]
+  );
+
+  const [selectedPatient, setSelectedPatient] = useState(isPatientPortal ? patientCode.toUpperCase() : NO_PATIENT);
+  const consultation = latestByPatient.get(selectedPatient)?.formData;
+  // Descarta a resposta se o profissional trocar de paciente enquanto a IA trabalha
+  const requestRef = useRef(0);
   const [activeTab, setActiveTab] = useState<'generator' | 'saved'>('generator');
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
@@ -110,26 +143,20 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
   }, [isPatientPortal, patientCode]);
 
   const isQuotaExhausted = isPatientPortal && remainingQuota <= 0;
-  const [recipes, setRecipes] = useState<RecipeItem[]>([
-    {
-      nome: 'Panqueca Funcional de Aveia, Banana e Canela',
-      tempo: '15 min',
-      ingredientes:
-        '• 1 banana média madura amassada\n• 2 ovos inteiros\n• 2 colheres de sopa de farelo de aveia\n• 1 colher de chá de sementes de chia\n• 1 pitada de canela em pó\n• 1 colher de café de óleo de coco para untar',
-      preparo:
-        '1. Em uma tigela, amasse a banana e misture os ovos com auxílio de um garfo.\n2. Adicione o farelo de aveia, a chia e a canela até obter uma massa homogênea.\n3. Aqueça uma frigideira antiaderente untada em fogo baixo.\n4. Despeje a massa e doure por 2 minutos de cada lado.',
-      nutricao: 'Aprox. 280 kcal • 14g Proteínas • 32g Carboidratos • 10g Gorduras Boas • 6g Fibras',
-    },
-    {
-      nome: 'Salmão Grelhado em Crosta de Ervas com Purê de Couve-Flor',
-      tempo: '25 min',
-      ingredientes:
-        '• 160g de filé de salmão fresco\n• 200g de couve-flor cozida ao vapor\n• 1 dente de alho picado\n• 1 colher de sobremesa de azeite de oliva extravirgem\n• Alecrim, tomilho e orégano frescos a gosto\n• Sal marinho e pimenta-do-reino a gosto',
-      preparo:
-        '1. Processe ou amasse a couve-flor cozida com o alho, 1 colher de azeite e sal até obter consistência de purê aveludado.\n2. Tempere o salmão com sal, pimenta e as ervas frescas picadas.\n3. Sele o salmão em frigideira quente por 3 a 4 minutos de cada lado até ficar suculento.\n4. Sirva o peixe sobre a cama de purê de couve-flor.',
-      nutricao: 'Aprox. 360 kcal • 34g Proteínas • 8g Carboidratos • 18g Gorduras Boas • 5g Fibras',
-    },
-  ]);
+  const [recipes, setRecipesState] = useState<RecipeItem[]>(() => lastRecipes.get(memoryKey(selectedPatient)) || []);
+  const setRecipes = (list: RecipeItem[]) => {
+    lastRecipes.set(memoryKey(selectedPatient), list);
+    setRecipesState(list);
+  };
+
+  const handleSelectPatient = (code: string) => {
+    requestRef.current++;
+    setLoading(false);
+    setLoadingMore(false);
+    setFeedbackNotice(null);
+    setSelectedPatient(code);
+    setRecipesState(lastRecipes.get(memoryKey(code)) || []);
+  };
 
   const [savedRecipes, setSavedRecipes] = useState<RecipeItem[]>(() => dataStore.getRecipes());
 
@@ -164,75 +191,45 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
     }
   };
 
-  const handleGenerate = async (searchPrompt?: string) => {
-    const promptToUse = searchPrompt || query;
-    if (!promptToUse.trim()) return;
-
+  /** prompt vazio = receitas com base no plano do paciente */
+  const generate = async (prompt: string, extra = false) => {
+    if (loading || loadingMore) return;
     if (isQuotaExhausted) {
-      setFeedbackNotice('Você atingiu o limite de 4 receitas geradas por hoje. Volte amanhã para novas receitas ou consulte suas receitas salvas!');
+      setFeedbackNotice('Você já gerou as 4 receitas de hoje. Volte amanhã ou veja suas receitas salvas.');
       return;
     }
-
-    const countToRequest = isPatientPortal ? Math.min(2, remainingQuota) : 2;
-
-    setLoading(true);
+    const requestId = ++requestRef.current;
+    const setBusy = extra ? setLoadingMore : setLoading;
+    setBusy(true);
     setFeedbackNotice(null);
     try {
-      const result = await requestRecipesAI(
-        promptToUse,
-        patientGoal || 'Alimentação Saudável e Funcional',
-        patientRestrictions || 'Nenhuma',
-        countToRequest
-      );
+      const result = await requestRecipesAI({
+        prompt: prompt.trim(),
+        count: extra ? 1 : isPatientPortal ? Math.min(2, remainingQuota) : 2,
+        patientCode: !isPatientPortal && consultation ? selectedPatient : undefined,
+        avoid: recipes.map((rec) => rec.nome),
+      });
       if (typeof result.remaining === 'number') setRemainingQuota(result.remaining);
-      if (result.recipes.length > 0) {
-        setRecipes(result.recipes);
-        if (result.fallback) {
-          setFeedbackNotice('A IA está indisponível agora. Mostramos sugestões genéricas, que não consideram suas restrições alimentares.');
-        } else {
-          showToast(`${result.recipes.length} receitas funcionais criadas pela IA!`);
-        }
+      if (requestId !== requestRef.current) return;
+      setRecipes(extra ? [...recipes, ...result.recipes] : result.recipes);
+      if (result.fallback) {
+        setFeedbackNotice('A IA está indisponível agora. Estas são sugestões prontas: confira os ingredientes antes de preparar.');
       }
     } catch (err: any) {
-      console.error('Erro ao gerar receitas:', err);
       if (typeof err?.data?.remaining === 'number') setRemainingQuota(err.data.remaining);
-      setFeedbackNotice(err?.message || 'Não foi possível conectar à IA no momento. Tente novamente em instantes.');
+      if (requestId === requestRef.current) setFeedbackNotice(err?.message || 'Não foi possível gerar as receitas agora. Tente novamente.');
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setBusy(false);
     }
   };
 
-  const handleGenerateExtra = async () => {
-    if (isQuotaExhausted) {
-      setFeedbackNotice('Você atingiu o limite de 4 receitas geradas por hoje. Volte amanhã para novas receitas ou consulte suas receitas salvas!');
-      return;
-    }
-
-    setLoadingMore(true);
-    setFeedbackNotice(null);
-    try {
-      const promptToUse = query.trim() || 'Receita adicional criativa e equilibrada';
-      const result = await requestRecipesAI(
-        promptToUse,
-        patientGoal || 'Alimentação Saudável',
-        patientRestrictions || 'Nenhuma',
-        1
-      );
-      if (typeof result.remaining === 'number') setRemainingQuota(result.remaining);
-      if (result.recipes.length > 0) {
-        setRecipes((prev) => [...prev, ...result.recipes]);
-        if (result.fallback) {
-          setFeedbackNotice('A IA está indisponível agora. A receita extra é uma sugestão genérica.');
-        }
-      }
-    } catch (err: any) {
-      console.error('Erro ao gerar receita extra:', err);
-      if (typeof err?.data?.remaining === 'number') setRemainingQuota(err.data.remaining);
-      setFeedbackNotice(err?.message || 'Não foi possível gerar a receita extra agora.');
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  const contextTags = consultation
+    ? [
+        consultation.objetivo,
+        consultation.tipoDieta && !consultation.tipoDieta.startsWith('Padrão') ? consultation.tipoDieta : '',
+        consultation.calorias ? `${consultation.calorias.replace(/\D/g, '')} kcal por dia` : '',
+      ].filter(Boolean)
+    : [];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-3">
@@ -245,7 +242,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
           <div className="min-w-0">
             <h1 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">Receitas</h1>
             <p className="mt-0.5 text-[13.5px] text-slate-500 truncate">
-              Pratos saudáveis adaptados ao objetivo clínico e restrições
+              {isPatientPortal ? 'Criadas com base na sua consulta' : 'Criadas com base na consulta do paciente'}
             </p>
           </div>
         </div>
@@ -292,8 +289,8 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
             <Lightbulb className="w-4 h-4 text-sky-600 shrink-0" />
             <span>
               {isQuotaExhausted
-                ? 'Limite diário de 4 receitas atingido para hoje. Volte amanhã ou explore suas receitas salvas!'
-                : 'Cozinha Inteligente com IA personalizada'}
+                ? 'Você já gerou as 4 receitas de hoje. Volte amanhã ou veja suas receitas salvas.'
+                : 'Receitas criadas a partir do seu plano alimentar'}
             </span>
           </div>
           <span
@@ -319,12 +316,50 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
       {/* TAB 1: GERADOR COM IA */}
       {activeTab === 'generator' && (
         <>
+          {/* Consulta usada como base */}
+          <div className="rounded-2xl border border-brand-200/70 bg-brand-50/60 p-3.5 sm:p-4">
+            {!isPatientPortal && (
+              <div className="mb-3 sm:max-w-sm">
+                <CustomSelect label="Receitas para" value={selectedPatient} onChange={handleSelectPatient} options={patientOptions} />
+              </div>
+            )}
+            {consultation ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap gap-1.5">
+                    {contextTags.map((tag) => (
+                      <span key={tag} className="rounded-full bg-white px-2.5 py-1 text-[12px] font-medium text-slate-700 ring-1 ring-slate-900/5">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="mt-2 break-words text-[13px] leading-relaxed text-slate-600">
+                    <strong className="font-semibold text-ink">Restrições:</strong> {consultation.restricoes?.trim() || 'nenhuma informada na consulta'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void generate('')}
+                  disabled={loading || loadingMore || isQuotaExhausted}
+                  className="btn-primary w-full shrink-0 py-3 sm:w-auto"
+                >
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChefHat className="h-4 w-4" />}
+                  {isPatientPortal ? 'Receitas para o meu plano' : 'Receitas para este plano'}
+                </button>
+              </div>
+            ) : (
+              <p className="text-[13px] leading-relaxed text-slate-600">
+                Escolha um paciente para a IA usar o objetivo, o plano alimentar e as restrições da última consulta dele.
+              </p>
+            )}
+          </div>
+
           {/* Prompt Search Box & Suggestions */}
           <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-sm space-y-3.5">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                handleGenerate();
+                if (query.trim()) void generate(query);
               }}
               className="flex flex-col sm:flex-row gap-2.5"
             >
@@ -408,7 +443,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
                     type="button"
                     onClick={() => {
                       setQuery(p);
-                      handleGenerate(p);
+                      void generate(p);
                     }}
                     className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-amber-50 hover:text-amber-800 border border-slate-200 hover:border-amber-200 text-slate-600 transition cursor-pointer active:scale-95"
                   >
@@ -426,22 +461,37 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
               </div>
             )}
 
-            {patientRestrictions && patientRestrictions !== 'Nenhuma' && (
-              <div className="text-[12px] font-semibold text-amber-800 bg-amber-50/90 border border-amber-200/80 px-3 py-1.5 rounded-xl flex items-center gap-2 w-fit">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                <span>Restrições consideradas pela IA: <strong>{patientRestrictions}</strong></span>
-              </div>
-            )}
           </div>
 
           {/* Recipes Output Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-3">
-            {recipes.map((recipe, index) => {
+          {!loading && recipes.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-slate-300 px-5 py-8 text-center">
+              <ChefHat className="mx-auto h-7 w-7 text-slate-400" />
+              <p className="mt-2 text-[14px] font-medium text-slate-700">Suas receitas aparecem aqui</p>
+              <p className="mx-auto mt-1 max-w-sm text-[13px] text-slate-500">
+                {consultation ? 'Toque no botão acima ou diga o que você quer cozinhar.' : 'Escolha um paciente ou diga o que você quer cozinhar.'}
+              </p>
+            </div>
+          )}
+          {loading && (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2" role="status" aria-label="Criando receitas">
+              {[0, 1].map((n) => (
+                <div key={n} className="animate-pulse space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+                  <div className="h-5 w-3/4 rounded-lg bg-slate-200/80" />
+                  <div className="h-3.5 w-1/4 rounded-lg bg-slate-100" />
+                  <div className="h-8 rounded-lg bg-amber-50" />
+                  <div className="h-3.5 w-1/2 rounded-lg bg-slate-100" />
+                </div>
+              ))}
+            </div>
+          )}
+          <div className={`grid grid-cols-1 items-start gap-3 md:grid-cols-2 ${loading ? 'hidden' : ''}`}>
+            {recipes.map((recipe) => {
               const saved = isSaved(recipe.nome);
               return (
                 <div
-                  key={index}
-                  className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-md hover:shadow-lg transition flex flex-col justify-between"
+                  key={recipe.nome}
+                  className="animate-view-transition bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-md hover:shadow-lg transition flex flex-col justify-between"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-3">
@@ -489,21 +539,21 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
           </div>
 
           {/* Extra Recipe Generator Button */}
-          <div className="text-center pt-2">
+          <div className={`pt-2 text-center ${recipes.length === 0 || loading ? 'hidden' : ''}`}>
             <button
-              onClick={handleGenerateExtra}
-              disabled={loadingMore}
+              onClick={() => void generate(query, true)}
+              disabled={loadingMore || loading}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white border border-slate-200 hover:border-amber-300 text-slate-700 font-semibold text-xs shadow-sm hover:shadow transition active:scale-95 disabled:opacity-50 cursor-pointer"
             >
               {loadingMore ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
-                  <span>Gerando receita adicional...</span>
+                  <span>Criando receita...</span>
                 </>
               ) : (
                 <>
                   <Plus className="w-4 h-4 text-amber-600" />
-                  <span>Gerar mais 1 receita adicional</span>
+                  <span>Gerar mais 1 receita</span>
                 </>
               )}
             </button>

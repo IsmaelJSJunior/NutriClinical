@@ -382,7 +382,7 @@ export default function App() {
 
         {/* 7. SMART KITCHEN (GASTRONOMY LAB) */}
         {isPro && currentView === 'kitchen' && (
-          <SmartKitchenView onBack={handleBack} />
+          <SmartKitchenView reports={reports} />
         )}
 
         {/* 8. CHAT HUB (ALL PATIENT CONVERSATIONS) */}
