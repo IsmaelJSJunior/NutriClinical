@@ -123,12 +123,9 @@ export function generateClinicalDocumentHTML(rawReport: ReportRecord): string {
       gap: 12px;
     }
     .logo-img {
-      width: 48px;
-      height: 48px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 1.5px solid #059669;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+      width: 54px;
+      height: 54px;
+      object-fit: contain;
     }
     .brand-title {
       font-size: 18pt;

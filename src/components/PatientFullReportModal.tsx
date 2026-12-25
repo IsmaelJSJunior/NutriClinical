@@ -136,8 +136,8 @@ _NutriClinical • ${professionalName()}_`;
         {/* Header Bar - Fixed and Sticky at Top */}
         <div className="p-4 sm:p-5 bg-slate-900 text-white flex items-center justify-between shrink-0 sticky top-0 z-20 shadow-xs">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden border border-emerald-500/40 shrink-0 shadow-xs">
-              <img src="/brand/logo-256.webp" alt="NutriClinical Logo" className="w-full h-full object-cover rounded-full" />
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden bg-white p-0.5 shrink-0 shadow-xs">
+              <img src="/brand/logo-256.webp" alt="NutriClinical Logo" className="w-full h-full object-contain" />
             </div>
             <div>
               <div className="flex items-center gap-2">

@@ -285,8 +285,8 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
         {/* Printable Official Header */}
         <div className="pb-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full overflow-hidden border border-emerald-500/30 shadow-md shrink-0">
-              <img src="/brand/logo-256.webp" alt="NutriClinical Logo" className="w-full h-full object-cover rounded-full" />
+            <div className="w-14 h-14 shrink-0">
+              <img src="/brand/logo-256.webp" alt="NutriClinical Logo" className="w-full h-full object-contain" />
             </div>
             <div>
               <div className="flex items-center gap-2">

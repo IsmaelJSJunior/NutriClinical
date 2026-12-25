@@ -207,7 +207,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="flex shrink-0 items-center rounded-lg"
               aria-label="Ir para o início"
             >
-              <Brand size="sm" />
+              {role === 'nutri' && currentView !== 'dashboard' ? (
+                <>
+                  {/* em telas muito estreitas, com a seta de voltar, fica só o símbolo */}
+                  <Brand size="sm" markOnly className="min-[360px]:hidden" />
+                  <Brand size="sm" className="max-[359px]:hidden" />
+                </>
+              ) : (
+                <Brand size="sm" />
+              )}
             </button>
             {role === 'admin' && (
               <span className="ml-1 hidden items-center gap-1.5 rounded-full bg-copper-100 px-2.5 py-1 text-[12px] font-medium text-copper-800 sm:inline-flex">

@@ -8,12 +8,12 @@ interface BrandProps {
   className?: string;
 }
 
-const MARK = { sm: 'h-8 w-8', md: 'h-9 w-9', lg: 'h-12 w-12' };
-const TEXT = { sm: 'text-[16px]', md: 'text-[18px]', lg: 'text-[22px]' };
+const MARK = { sm: 'h-8 w-8 min-[400px]:h-9 min-[400px]:w-9', md: 'h-10 w-10', lg: 'h-12 w-12' };
+const TEXT = { sm: 'text-[13px] min-[400px]:text-[16px]', md: 'text-[18px]', lg: 'text-[22px]' };
 
 /** Logo + nome "NutriClinical" — usado em toda a interface. */
 export const Brand: React.FC<BrandProps> = ({ size = 'md', markOnly = false, tone = 'dark', className = '' }) => (
-  <span className={`inline-flex items-center gap-2.5 ${className}`}>
+  <span className={`inline-flex items-center gap-2 min-[400px]:gap-2.5 ${className}`}>
     <img
       src={size === 'lg' ? '/brand/logo-128.webp' : '/brand/logo-64.webp'}
       srcSet={size === 'lg' ? '/brand/logo-128.webp 1x, /brand/logo-256.webp 2x' : '/brand/logo-64.webp 1x, /brand/logo-128.webp 2x'}

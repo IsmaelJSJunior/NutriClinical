@@ -825,7 +825,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
       <section className="px-5 pb-24 sm:px-6">
         <Reveal>
           <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[36px] bg-brand-100 px-6 py-16 text-center sm:px-12 sm:py-20">
-            <img src="/brand/logo-128.webp" alt="" aria-hidden className="relative mx-auto mb-6 h-14 w-14" />
+            <img src="/brand/logo-128.webp" alt="" aria-hidden className="relative mx-auto mb-6 h-16 w-16 rounded-full bg-white p-1" />
             <h2 className="font-display relative mx-auto max-w-2xl text-[34px] leading-[1.08] text-ink sm:text-5xl">
               Pronto para atender com mais calma?
             </h2>
