@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Loader2, Pencil } from 'lucide-react';
 import { PatientFormData, ReportRecord } from '../types';
-import { CIRCUMFERENCES, SKINFOLDS, calculateSkinfolds } from '../lib/bodyComposition';
+import { CIRCUMFERENCES, SKINFOLDS, calculateSkinfolds, missingFatFolds } from '../lib/bodyComposition';
 import { parseNum } from '../lib/utils';
 import { dataStore } from '../services/storage';
 import { FormError } from './ui/Modal';
@@ -63,7 +63,7 @@ export const MeasurementsEditor: React.FC<MeasurementsEditorProps> = ({
   };
 
   const preview = draft && kind === 'skinfolds' ? calculateSkinfolds({ ...report.formData, ...draft }) : null;
-  const missingForFat = draft ? SKINFOLDS.slice(0, 7).filter((f) => !draft[f.key]).length : 0;
+  const missingForFat = draft ? missingFatFolds(draft) : 0;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,18 +166,13 @@ export const MeasurementsEditor: React.FC<MeasurementsEditorProps> = ({
                 {preview.gc ? (
                   <>
                     Gordura corporal: <strong className="text-ink">{preview.gc.replace('.', ',')}%</strong> ({preview.classificacao})
-                    {missingForFat > 0 && (
-                      <span className="text-amber-800">
-                        {' '}
-                        — ainda {missingForFat === 1 ? 'falta 1 das 7 primeiras dobras' : `faltam ${missingForFat} das 7 primeiras dobras`}, então o
-                        resultado fica abaixo do real.
-                      </span>
-                    )}
                   </>
-                ) : Number(preview.soma7) > 0 ? (
-                  'As dobras serão salvas, mas o % de gordura precisa do sexo e da idade, que não foram informados nesta consulta.'
+                ) : missingForFat === 7 ? (
+                  'O % de gordura aparece quando as 7 primeiras dobras estiverem preenchidas.'
+                ) : missingForFat > 0 ? (
+                  `${missingForFat === 1 ? 'Falta 1' : `Faltam ${missingForFat}`} das 7 primeiras dobras para calcular o % de gordura. Você pode salvar assim e completar depois.`
                 ) : (
-                  'O % de gordura é calculado conforme você preenche as 7 primeiras dobras.'
+                  'As dobras serão salvas, mas o % de gordura precisa do sexo e da idade, que não foram informados nesta consulta.'
                 )}
               </p>
             )}

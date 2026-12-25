@@ -574,7 +574,10 @@ app.post("/api/ai/recipes", async (req, res) => {
     count = Math.min(count, remaining);
   }
 
-  const form = consultation?.formData || {};
+  const form = { ...(consultation?.formData || {}) };
+  // Com alguma das 7 dobras faltando, o % de gordura gravado não é confiável (mesma regra das telas)
+  const fatFolds = ["Triceps", "Subescapular", "AxilarMedia", "Peitoral", "Suprailiaca", "Abdominal", "Coxa"];
+  if (fatFolds.some((f) => !(parseFloat(String(form[`dobra${f}`] || "").replace(",", ".")) > 0))) form.percentualGordura = "";
   const restrictions = allRestrictions(form);
   const recipeText = (r: any) => `${r.nome}\n${r.ingredientes}\n${r.preparo}`;
   const isSafe = (r: any) => findViolations(recipeText(r), restrictions).length === 0;

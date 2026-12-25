@@ -1,4 +1,5 @@
 import { AiNutritionPlan, PatientFormData, RecipeItem } from '../types';
+import { withReliableBodyFat } from '../lib/bodyComposition';
 import { getAccessToken } from './supabase';
 
 /** Erro vindo do servidor (ex.: 401 sem login, 429 limite atingido). Não adianta repetir. */
@@ -48,7 +49,8 @@ async function fetchWithRetry(url: string, options: RequestInit, retries = 2): P
 export type AiPlanResult = AiNutritionPlan & { fallback?: boolean };
 
 /** Dados da consulta que ajudam a IA (sem nome, telefone, e-mail, senha ou fotos). */
-function clinicalContext(formData: PatientFormData) {
+function clinicalContext(data: PatientFormData) {
+  const formData = withReliableBodyFat(data);
   return {
     idade: formData.idade?.trim(),
     sexo: formData.sexo,

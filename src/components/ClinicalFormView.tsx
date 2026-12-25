@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { PatientFormData, ReportRecord, AiNutritionPlan, PatientPhoto } from '../types';
 import { calculateIMC, generatePatientCode, parseNum, parseHeightCm, heightLooksLikeMeters } from '../lib/utils';
-import { calculateSkinfolds } from '../lib/bodyComposition';
+import { calculateSkinfolds, missingFatFolds } from '../lib/bodyComposition';
 import { requestMealPlanAI, setPatientAccess } from '../services/ai';
 import { rememberPatientPassword } from '../lib/sessionSecrets';
 import { isValidPatientCode, MIN_PASSWORD_LENGTH } from '../lib/patientAccount';
@@ -582,9 +582,9 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
     const clinicalData: PatientFormData = {
       ...formData,
       senha: undefined, // a senha vai só para o servidor de login, nunca para o prontuário
-      densidadeCorporal: skinfoldMetrics.dc || formData.densidadeCorporal || '',
-      percentualGordura: skinfoldMetrics.gc || formData.percentualGordura || '',
-      classificacaoGordura: skinfoldMetrics.classificacao || formData.classificacaoGordura || '',
+      densidadeCorporal: skinfoldMetrics.dc || '',
+      percentualGordura: skinfoldMetrics.gc || '',
+      classificacaoGordura: skinfoldMetrics.classificacao || '',
     };
 
     try {
@@ -1317,7 +1317,9 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                   <span className="text-xs text-slate-400 font-medium">
                     {(formData.sexo !== 'M' && formData.sexo !== 'F') || !(parseNum(formData.idade) > 0)
                       ? 'Informe o sexo e a idade do paciente para calcular o % de gordura'
-                      : 'Preencha as dobras para o cálculo automático em tempo real'}
+                      : missingFatFolds(formData) < 7
+                      ? `Falta${missingFatFolds(formData) === 1 ? '' : 'm'} ${missingFatFolds(formData)} das 7 primeiras dobras para calcular`
+                      : 'Preencha as 7 primeiras dobras para calcular o % de gordura'}
                   </span>
                 )}
               </div>

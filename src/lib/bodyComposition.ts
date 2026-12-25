@@ -34,6 +34,20 @@ export const CIRCUMFERENCES: { key: keyof PatientFormData; label: string; legacy
   { key: 'panturrilhaEsquerda', label: 'Panturrilha esquerda' },
 ];
 
+/** Quantas das 7 dobras do cálculo ainda faltam. Com qualquer uma faltando, o % sairia abaixo do real. */
+export function missingFatFolds(formData: Partial<PatientFormData>): number {
+  return SKINFOLDS.slice(0, 7).filter(({ key }) => !(parseNum(formData[key]) > 0)).length;
+}
+
+/**
+ * Consulta com o % de gordura, a densidade e a classificação só quando as 7 dobras existem.
+ * Consultas antigas podem ter um valor gravado com dobras faltando: ele não deve ser mostrado nem usado.
+ */
+export function withReliableBodyFat(formData: PatientFormData): PatientFormData {
+  if (missingFatFolds(formData) === 0) return formData;
+  return { ...formData, densidadeCorporal: '', percentualGordura: '', classificacaoGordura: '' };
+}
+
 /** Soma das pregas, densidade (Jackson & Pollock 7 dobras) e % de gordura (Siri). */
 export function calculateSkinfolds(formData: PatientFormData) {
   const dTriceps = parseNum(formData.dobraTriceps || '0') || 0;
@@ -70,7 +84,7 @@ export function calculateSkinfolds(formData: PatientFormData) {
   const sexoOk = formData.sexo === 'M' || formData.sexo === 'F';
   const isFemale = formData.sexo === 'F';
 
-  if (soma7 > 0 && idade > 0 && sexoOk) {
+  if (missingFatFolds(formData) === 0 && idade > 0 && sexoOk) {
     let dc = 0;
     if (isFemale) {
       // Jackson & Pollock 7 dobras mulheres

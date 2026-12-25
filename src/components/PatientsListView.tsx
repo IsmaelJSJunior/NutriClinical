@@ -29,6 +29,7 @@ import {
 import { ReportRecord, ChatMessage, PatientPhoto } from '../types';
 import { SimpleLineChart } from './SimpleLineChart';
 import { displayHeightCm, calculateIMC, formatDateBR, parseNum } from '../lib/utils';
+import { withReliableBodyFat } from '../lib/bodyComposition';
 import { HistoryDropdown } from './HistoryDropdown';
 import { CustomSelect, SelectOption } from './CustomSelect';
 import { togglePinnedPatientCode } from '../services/storage';
@@ -294,7 +295,7 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
             const selectedReportId = selectedConsultationMap[p.code];
             const activeReport =
               p.history.find((r) => r.id === selectedReportId) || p.latestReport;
-            const activeFormData = activeReport.formData;
+            const activeFormData = withReliableBodyFat(activeReport.formData);
 
             // Chart data for this patient's history
             const chartData = p.history.map((r) => ({
@@ -315,10 +316,10 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
             const patientPhotos = activeFormData.fotos || [];
             // Agrega todas as fotos de todas as consultas deste paciente (para histórico visual unificado)
             const allPatientPhotos = Array.from(
-              new Map(
+              new Map<string, PatientPhoto>(
                 p.history
                   .flatMap((r) => r.formData.fotos || [])
-                  .map((photo) => [photo.id || photo.dataUrl, photo])
+                  .map((photo): [string, PatientPhoto] => [photo.id || photo.dataUrl || '', photo])
               ).values()
             );
             const photosToDisplay = patientPhotos.length > 0 ? patientPhotos : allPatientPhotos;

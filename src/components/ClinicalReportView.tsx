@@ -25,6 +25,7 @@ import {
   Lightbulb,
 } from 'lucide-react';
 import { ReportRecord, AiNutritionPlan } from '../types';
+import { withReliableBodyFat } from '../lib/bodyComposition';
 import { forPatient } from '../lib/patientText';
 import { MeasurementsEditor } from './MeasurementsEditor';
 import { BlockCopyButton } from './BlockCopyButton';
@@ -68,7 +69,7 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [copiedCredentials, setCopiedCredentials] = useState(false);
   useRememberedPasswordsVersion(); // atualiza a tela quando uma nova senha é definida
-  const { formData } = report;
+  const formData = withReliableBodyFat(report.formData);
   const imcObj = calculateIMC(formData.peso, formData.altura);
 
   // Helper for 9 skinfolds sum

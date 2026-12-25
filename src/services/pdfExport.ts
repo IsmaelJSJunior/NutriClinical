@@ -1,3 +1,4 @@
+import { withReliableBodyFat } from '../lib/bodyComposition';
 import { forPatient } from '../lib/patientText';
 import { ReportRecord } from '../types';
 import { displayHeightCm, calculateIMC, parseNum } from '../lib/utils';
@@ -33,7 +34,7 @@ function escapeDeep<T>(value: T): T {
 export function generateClinicalDocumentHTML(rawReport: ReportRecord): string {
   // Todos os dados digitados são "limpos" antes de entrar no HTML do PDF
   const report = escapeDeep(rawReport);
-  const { formData } = report;
+  const formData = withReliableBodyFat(report.formData);
   const imcObj = calculateIMC(formData.peso, formData.altura);
 
   const pesoNum = parseNum(formData.peso || '');
