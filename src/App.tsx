@@ -27,8 +27,7 @@ import {
   CalculatorSessionData,
   DEFAULT_CALCULATOR_SESSION,
 } from './components/NutritionCalculatorView';
-import { NutriLoginModal } from './components/NutriLoginModal';
-import { PatientLoginModal } from './components/PatientLoginModal';
+import { LoginModal, LoginKind } from './components/LoginModal';
 import { ImportBackupModal } from './components/ImportBackupModal';
 import { Toast } from './components/Toast';
 import { WelcomeTransition, WELCOME_COVER_LIMIT_MS, WELCOME_HOLD_MS } from './components/WelcomeTransition';
@@ -60,8 +59,7 @@ export default function App() {
   const [formPatientCode, setFormPatientCode] = useState<string | undefined>(undefined);
 
   // Modals & UI
-  const [showNutriLogin, setShowNutriLogin] = useState(false);
-  const [showPatientLogin, setShowPatientLogin] = useState(false);
+  const [loginKind, setLoginKind] = useState<LoginKind | null>(null);
   const [showImportBackup, setShowImportBackup] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -291,8 +289,8 @@ export default function App() {
         {/* 1. PÁGINA INICIAL (visitante) */}
         {role === 'guest' && !auth.loading && (
           <LandingView
-            onOpenNutriLogin={() => setShowNutriLogin(true)}
-            onOpenPatientLogin={() => setShowPatientLogin(true)}
+            onOpenNutriLogin={() => setLoginKind('pro')}
+            onOpenPatientLogin={() => setLoginKind('patient')}
           />
         )}
 
@@ -441,18 +439,8 @@ export default function App() {
       )}
 
       {/* Global Modals */}
-      {showNutriLogin && (
-        <NutriLoginModal
-          beforeEnter={handleBeforeEnter}
-          onClose={() => setShowNutriLogin(false)}
-        />
-      )}
-
-      {showPatientLogin && (
-        <PatientLoginModal
-          beforeEnter={handleBeforeEnter}
-          onClose={() => setShowPatientLogin(false)}
-        />
+      {loginKind && (
+        <LoginModal initialKind={loginKind} beforeEnter={handleBeforeEnter} onClose={() => setLoginKind(null)} />
       )}
 
       <ProfileModal open={showProfile} onClose={() => setShowProfile(false)} onSaved={showToast} />

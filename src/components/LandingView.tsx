@@ -427,7 +427,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
                   animate={{ y: 0 }}
                   transition={{ duration: 1, delay: 0.28, ease: EASE }}
                 >
-                  num só lugar.
+                  em um só lugar
                 </motion.span>
               </span>
             </h1>
@@ -474,7 +474,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
               transition={{ duration: 1, delay: 0.72 }}
               className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[13px] text-slate-500"
             >
-              {['Dados separados por profissional', 'Cálculos automáticos', 'Funciona no celular'].map((t) => (
+              {['Dados separados por profissional', 'Sistema completo', 'Funciona no celular'].map((t) => (
                 <span key={t} className="inline-flex items-center gap-1.5">
                   <Check className="h-4 w-4 text-brand-600" />
                   {t}
