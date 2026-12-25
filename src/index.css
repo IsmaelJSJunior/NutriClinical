@@ -11,8 +11,9 @@
    ===================================================================== */
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Uma fonte só no site inteiro: títulos, textos e códigos usam Inter */
+  --font-display: var(--font-sans);
+  --font-mono: var(--font-sans);
 
   /* Texto "xs" um pouco maior que o padrão (12px -> 12.5px) para leitura mais confortável */
   --text-xs: 0.78125rem;
@@ -329,10 +330,14 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-.font-display {
-  font-optical-sizing: auto;
-  font-variation-settings: "SOFT" 50, "WONK" 0;
-  letter-spacing: -0.02em;
+@layer components {
+  .font-display {
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 /* Barra de rolagem discreta */
@@ -408,14 +413,3 @@ p {
   }
 }
 
-/* Prévia interativa da página inicial (o sistema dentro de uma janela) */
-.demo-frame {
-  scrollbar-width: none;
-}
-.demo-frame::-webkit-scrollbar {
-  display: none;
-}
-.demo-idle,
-.demo-idle body {
-  overflow: hidden;
-}

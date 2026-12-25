@@ -126,13 +126,13 @@ export const AdminDashboardView: React.FC<Props> = ({ onToast }) => {
   }, [items, query, filter]);
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-8 sm:px-6 sm:pt-12">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-8 pt-3 sm:px-6 sm:pt-5">
       {/* Cabeçalho */}
-      <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow">Administração da plataforma</p>
-          <h1 className="font-display mt-2 text-4xl text-ink sm:text-[44px]">Profissionais</h1>
-          <p className="mt-2 max-w-xl text-[15px] text-slate-500">
+          <h1 className="font-display mt-0.5 text-[23px] leading-tight text-ink sm:text-[28px]">Profissionais</h1>
+          <p className="mt-0.5 max-w-xl text-[14px] text-slate-500">
             Crie as contas dos profissionais de saúde, redefina senhas e controle quem tem acesso.
           </p>
         </div>
@@ -143,7 +143,7 @@ export const AdminDashboardView: React.FC<Props> = ({ onToast }) => {
       </div>
 
       {/* Números */}
-      <div className="mt-10 grid grid-cols-3 gap-3 sm:gap-4">
+      <div className="mt-4 grid grid-cols-3 gap-2.5">
         {[
           { label: 'Profissionais', value: stats.total, icon: Users },
           { label: 'Ativos', value: stats.active, icon: UserCheck },
@@ -154,17 +154,17 @@ export const AdminDashboardView: React.FC<Props> = ({ onToast }) => {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.05 * i, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-            className="card px-2.5 py-4 sm:p-5"
+            className="card min-w-0 px-2 py-2.5 sm:px-4 sm:py-3"
           >
             <s.icon className="h-4 w-4 text-slate-400" />
-            <div className="tabular mt-3 font-display text-3xl text-ink sm:text-4xl">{loading ? '–' : s.value}</div>
-            <div className="mt-1 text-[12px] leading-snug text-slate-500 sm:text-[13px]">{s.label}</div>
+            <div className="tabular mt-1 font-display text-2xl leading-tight text-ink">{loading ? '–' : s.value}</div>
+            <div className="text-[11.5px] leading-snug text-slate-500 sm:text-[13px]">{s.label}</div>
           </motion.div>
         ))}
       </div>
 
       {/* Busca e filtros */}
-      <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <div className="relative sm:flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -221,7 +221,7 @@ export const AdminDashboardView: React.FC<Props> = ({ onToast }) => {
             ))}
           </div>
         ) : visible.length === 0 ? (
-          <div className="px-6 py-16 text-center">
+          <div className="px-6 py-8 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-700">
               <UserPlus className="h-5 w-5" />
             </div>
@@ -249,7 +249,7 @@ export const AdminDashboardView: React.FC<Props> = ({ onToast }) => {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5"
+                  className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:px-4 sm:py-3"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-4">
                     <div

@@ -754,7 +754,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-10 space-y-5">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-3">
       {/* Top Header Card - Standardized Design System */}
       <div className="pb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 sm:gap-3">
@@ -762,8 +762,8 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             <ClipboardEdit className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div>
-            <h1 className="font-display text-[30px] leading-tight text-ink sm:text-[38px]">Nova consulta</h1>
-            <p className="mt-1 text-[14px] text-slate-500">
+            <h1 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">Nova consulta</h1>
+            <p className="mt-0.5 text-[13.5px] text-slate-500">
               Anamnese, avaliação antropométrica e plano alimentar
             </p>
           </div>
@@ -812,18 +812,18 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       )}
 
       {/* Main Anamnese Form */}
-      <form onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-3">
         {/* Section 1: Identificação & Credenciais */}
-        <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-3.5">
-          <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+        <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
             <User className="w-4 h-4 text-emerald-600" />
             <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">
               1. Identificação & Acesso do Paciente
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="sm:col-span-2">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="col-span-2">
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                 Nome Completo do Paciente <span className="text-rose-500">*</span>
               </label>
@@ -834,15 +834,15 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 value={formData.nome}
                 onChange={handleChange}
                 placeholder="Ex: Carlos Mendes"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
               />
             </div>
 
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                 Sexo Biológico <span className="text-rose-500">*</span>
               </label>
-              <div className="grid grid-cols-2 gap-1.5 h-[42px]">
+              <div className="grid grid-cols-2 gap-1.5 h-[38px]">
                 <button
                   type="button"
                   onClick={() => setFormData((p) => ({ ...p, sexo: 'F' }))}
@@ -878,7 +878,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 value={formData.idade}
                 onChange={handleChange}
                 placeholder="Ex: 34"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
               />
             </div>
 
@@ -894,11 +894,11 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 onChange={(e) => setFormData((p) => ({ ...p, patientCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
                 placeholder="Ex: CAR123"
                 maxLength={20}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold uppercase tracking-wider text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold uppercase tracking-wider text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
               />
             </div>
 
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                 Senha de Acesso do Paciente{' '}
                 {existingReports.some((r) => r.patientCode.toUpperCase() === (formData.patientCode || '').toUpperCase()) ? (
@@ -915,7 +915,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                   value={formData.senha || ''}
                   onChange={handleChange}
                   placeholder={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres`}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-10"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-10"
                 />
                 <button
                   type="button"
@@ -928,7 +928,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               </div>
             </div>
 
-            <div className="sm:col-span-2">
+            <div className="col-span-2">
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                 Telefone / WhatsApp
               </label>
@@ -938,15 +938,15 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 value={formData.telefone}
                 onChange={handleChange}
                 placeholder="(11) 98765-4321"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
               />
             </div>
           </div>
         </div>
 
         {/* Section 2: Antropometria & Circunferências Corporais Bilaterais */}
-        <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+        <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Scale className="w-4 h-4 text-emerald-600" />
               <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">
@@ -958,7 +958,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                 Peso Atual (kg) <span className="text-rose-500">*</span>
@@ -973,9 +973,9 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                   value={formData.peso}
                   onChange={handleChange}
                   placeholder="Ex: 82.5"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-9"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-9"
                 />
-                <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kg</span>
+                <span className="absolute right-3 top-[9px] text-xs text-slate-400 font-bold">kg</span>
               </div>
             </div>
 
@@ -992,9 +992,9 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                   value={formData.altura}
                   onChange={handleChange}
                   placeholder="Ex: 175"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-9"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-9"
                 />
-                <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">cm</span>
+                <span className="absolute right-3 top-[9px] text-xs text-slate-400 font-bold">cm</span>
               </div>
               {heightLooksLikeMeters(formData.altura) && (
                 <p className="text-[12px] text-amber-700 font-semibold mt-1">
@@ -1004,7 +1004,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
             </div>
 
             {/* Live IMC Widget */}
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-between gap-2">
+            <div className="col-span-2 lg:col-span-1 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-white shadow-2xs flex items-center justify-center text-emerald-700 font-semibold text-xs">
                   IMC
@@ -1022,7 +1022,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           </div>
 
           {/* Sub-bloco 1: Braços Bilaterais */}
-          <div className="p-3 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-2">
+          <div className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-200/70 space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
@@ -1093,7 +1093,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           </div>
 
           {/* Sub-bloco 2: Tronco */}
-          <div className="p-3 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-2">
+          <div className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-200/70 space-y-1.5">
             <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-teal-500" />
               Tronco & Perímetros Centrais (cm)
@@ -1175,7 +1175,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           </div>
 
           {/* Sub-bloco 3: Membros Inferiores Bilaterais */}
-          <div className="p-3 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-2">
+          <div className="p-2.5 rounded-xl bg-slate-50/70 border border-slate-200/70 space-y-1.5">
             <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-sky-500" />
               Membros Inferiores Bilaterais (cm)
@@ -1247,8 +1247,8 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
         </div>
 
         {/* Section 3: Protocolo de Pregas Cutâneas & Composição Corporal (9 Dobras em mm) */}
-        <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+        <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Percent className="w-4 h-4 text-emerald-600" />
               <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">
@@ -1451,8 +1451,8 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
         </div>
 
         {/* Section 4: Galeria de Fotos do Paciente (Evolução Visual) */}
-        <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-3.5">
-          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+        <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Camera className="w-4 h-4 text-indigo-600" />
               <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">
@@ -1484,9 +1484,9 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           {(formData.fotos || []).length === 0 ? (
             <div
               onClick={() => fileInputRef.current?.click()}
-              className="py-6 px-4 border-2 border-dashed border-slate-200 hover:border-indigo-300 rounded-2xl text-center cursor-pointer transition bg-slate-50/50 hover:bg-indigo-50/20 group"
+              className="py-3 px-4 border border-dashed border-slate-200 hover:border-indigo-300 rounded-2xl text-center cursor-pointer transition bg-slate-50/50 hover:bg-indigo-50/20 group"
             >
-              <ImageIcon className="w-8 h-8 text-slate-300 group-hover:text-indigo-500 mx-auto mb-1.5 transition-colors" />
+              <ImageIcon className="hidden transition-colors" />
               <p className="text-xs font-bold text-slate-600">
                 Nenhuma foto anexada para esta consulta
               </p>
@@ -1536,8 +1536,8 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
         </div>
 
         {/* Section 5: Hábitos, Queixas & Estratégia Dietética */}
-        <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-sm space-y-3.5">
-          <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+        <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm space-y-3">
+          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
             <HeartPulse className="w-4 h-4 text-sky-600" />
             <h2 className="text-sm font-semibold text-slate-800 uppercase tracking-wider">
               5. Hábitos, Queixas & Estratégia Nutricional
@@ -1570,9 +1570,9 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                   value={formData.agua}
                   onChange={handleChange}
                   placeholder="Ex: 2.5"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-12"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-12"
                 />
-                <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">L/dia</span>
+                <span className="absolute right-3 top-[9px] text-xs text-slate-400 font-bold">L/dia</span>
               </div>
               {recommendedWaterMl && recommendedWaterMl > 0 && (
                 <div className="mt-1.5 flex items-center gap-1.5 text-[12px] font-bold text-sky-800 bg-sky-50 border border-sky-200/80 px-2.5 py-1 rounded-lg">
@@ -1690,7 +1690,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                     placeholder="Digite o valor exato (Ex: 1730)"
                     className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-14"
                   />
-                  <span className="absolute right-3.5 top-2.5 text-xs text-slate-400 font-bold">kcal</span>
+                  <span className="absolute right-3.5 top-[9px] text-xs text-slate-400 font-bold">kcal</span>
                 </div>
               )}
             </div>
@@ -1736,7 +1736,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
               value={formData.instrucoesIA}
               onChange={handleChange}
               placeholder="Ex: Priorizar fontes vegetais de ferro, prescrever ceia relaxante..."
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
             />
           </div>
         </div>

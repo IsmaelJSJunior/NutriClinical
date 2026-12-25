@@ -233,8 +233,8 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
 
   if (!latestReport) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center sm:py-24">
-        <div className="card px-6 py-12 sm:px-10">
+      <div className="mx-auto max-w-xl px-4 py-8 text-center sm:py-12">
+        <div className="card px-6 py-8 sm:px-10">
           <img src="/brand/logo-128.webp" alt="" className="mx-auto h-16 w-16" />
           <h1 className="font-display mt-6 text-3xl text-ink">Seu plano está a caminho</h1>
           <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-slate-600">
@@ -250,18 +250,18 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4 sm:pt-8 pb-10 space-y-5">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-3">
       {/* Patient Welcome Hero */}
-      <div className="relative z-20 flex flex-col gap-4 rounded-[28px] bg-ink px-6 py-7 text-white shadow-xl sm:gap-6 sm:px-9 sm:py-9 md:flex-row md:items-center md:justify-between">
-        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[28px]">
+      <div className="relative z-20 flex flex-col gap-3 rounded-2xl bg-ink px-4 py-4 text-white shadow-lg sm:gap-5 sm:px-6 sm:py-5 md:flex-row md:items-center md:justify-between">
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
           <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgb(95_156_139/0.35),transparent)]" />
         </div>
         <div className="relative z-20">
           <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-brand-300">Portal do paciente</p>
-          <h1 className="font-display mt-2 text-[32px] leading-tight sm:text-[40px]">
+          <h1 className="font-display mt-0.5 text-[23px] leading-tight sm:text-[28px]">
             Olá, {(latestReport.formData.nome || '').split(' ')[0]}
           </h1>
-          <p className="mt-1 text-[15px] text-white/70">
+          <p className="text-[14px] text-white/70">
             Acompanhamento com <b>{professionalName()}</b>
           </p>
           <div className="mt-2 inline-flex items-center gap-2 font-mono text-xs font-semibold bg-white/15 border border-white/20 px-3 py-1.5 rounded-xl backdrop-blur shadow-2xs">
@@ -313,7 +313,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
         </div>
 
         {/* Quick Anthropometric Stats */}
-        <div className="relative z-10 grid grid-cols-3 bg-white/10 px-1 py-3 sm:px-3 rounded-2xl border border-white/20 backdrop-blur shrink-0 text-center">
+        <div className="relative z-10 grid grid-cols-3 bg-white/10 px-1 py-1.5 sm:px-3 rounded-2xl border border-white/20 backdrop-blur shrink-0 text-center">
           <div className="px-1.5 sm:px-3 py-1">
             <span className="text-[11px] text-sky-200 font-bold block uppercase">
               {activeReport.id === latestReport.id ? 'Peso' : 'Peso na data'}
@@ -493,7 +493,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
       <div key={activeTab} className="animate-view-transition">
         {/* Tab Content 1: Meu Cardápio */}
         {activeTab === 'plan' && (
-          <div className="space-y-6">
+          <div className="space-y-3">
             {/* Aviso quando estiver visualizando histórico */}
             {activeReport.id !== latestReport.id && (
               <div className="bg-amber-50 border border-amber-200/90 p-3 sm:p-4 rounded-2xl flex items-center justify-between gap-2 text-xs text-amber-900 animate-in fade-in shadow-2xs">
@@ -513,7 +513,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
             )}
 
             {/* Action Print & Summary */}
-            <div className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-md space-y-6">
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-slate-100 gap-3">
                 <div>
                   <h2 className="text-xl font-semibold text-slate-900">
@@ -549,7 +549,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                   />
                 </div>
 
-                <div className="p-5 rounded-2xl bg-emerald-50/40 border border-emerald-100 text-slate-800 text-[15px] whitespace-pre-wrap break-words leading-relaxed">
+                <div className="p-4 rounded-2xl bg-emerald-50/40 border border-emerald-100 text-slate-800 text-[15px] whitespace-pre-wrap break-words leading-relaxed">
                   {activeReport.aiData?.mealPlan || activeReport.aiMealPlan || 'Plano em elaboração.'}
                 </div>
               </div>
@@ -600,8 +600,8 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
 
         {/* Tab Content 2: Minha Evolução */}
         {activeTab === 'evolution' && (
-          <div className="space-y-6">
-            <div className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-md space-y-5">
+          <div className="space-y-3">
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3.5">
               <div className="pb-3 border-b border-slate-100">
                 <h2 className="text-xl font-semibold text-slate-900">Seus Gráficos de Evolução Corporal</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -653,7 +653,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
             )}
 
             {/* Header / Intro Card */}
-            <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-rose-100 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-rose-100 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 shadow-2xs border border-rose-200/80">
                   <Camera className="w-5 h-5 text-rose-600" />
@@ -694,7 +694,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
 
             {/* Side-by-side comparison mode */}
             {compareMode && allPatientPhotos.length >= 2 && (
-              <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-rose-200 shadow-md space-y-4 animate-in fade-in">
+              <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-rose-200 shadow-md space-y-4 animate-in fade-in">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                   <span className="text-xs font-semibold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
                     <ArrowLeftRight className="w-4 h-4 text-rose-600" />
@@ -793,7 +793,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
               ];
 
               return (
-                <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-xs space-y-3">
+                <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200/90 shadow-xs space-y-3">
                   <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider block">
                     Adicionar Nova Foto de Evolução
                   </span>
@@ -863,7 +863,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
             })()}
 
             {/* Gallery Grid */}
-            <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3.5">
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-sm space-y-3.5">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                 <span className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
                   Galeria de Fotos ({allPatientPhotos.length})
@@ -874,7 +874,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
               </div>
 
               {allPatientPhotos.length === 0 ? (
-                <div className="py-12 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-2">
+                <div className="py-7 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-2">
                   <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center mx-auto">
                     <Camera className="w-6 h-6" />
                   </div>

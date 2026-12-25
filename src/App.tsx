@@ -10,7 +10,6 @@ import {
 import { dataStore, getPinnedPatientCodes } from './services/storage';
 import { signOut, professionalName } from './services/auth';
 import { useAuth } from './hooks/useData';
-import { DEMO_BLOCKED, isDemo } from './services/demo';
 import { exportBackupJSON } from './lib/utils';
 import { BackgroundDecoration } from './components/BackgroundDecoration';
 import { Navbar } from './components/Navbar';
@@ -38,7 +37,7 @@ import { PasswordRecoveryModal, ProfileModal } from './components/AccountModals'
 
 export default function App() {
   // App State
-  const [showSplash, setShowSplash] = useState(!isDemo);
+  const [showSplash, setShowSplash] = useState(true);
   // Login: quem define o papel (profissional/paciente/administrador) é o banco de dados.
   const auth = useAuth();
   const role: UserRole = auth.role;
@@ -115,7 +114,6 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    if (isDemo) return showToast(DEMO_BLOCKED);
     setActiveReport(null);
     setActiveChatPatient(null);
     setCalculatorSession(DEFAULT_CALCULATOR_SESSION);

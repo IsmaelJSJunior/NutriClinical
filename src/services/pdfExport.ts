@@ -1,5 +1,5 @@
 import { ReportRecord } from '../types';
-import { calculateIMC, parseNum } from '../lib/utils';
+import { displayHeightCm, calculateIMC, parseNum } from '../lib/utils';
 import { professionalName, professionalSignature } from './auth';
 
 /**
@@ -468,7 +468,7 @@ export function generateClinicalDocumentHTML(rawReport: ReportRecord): string {
       <div class="metric-box">
         <span class="metric-label">Peso / Altura</span>
         <div class="metric-val">${formData.peso || '--'} kg</div>
-        <span class="metric-val-sm">${formData.altura || '--'} cm</span>
+        <span class="metric-val-sm">${displayHeightCm(formData.altura)} cm</span>
       </div>
 
       <div class="metric-box">

@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { ReportRecord, ChatMessage, PatientPhoto } from '../types';
 import { SimpleLineChart } from './SimpleLineChart';
-import { calculateIMC, formatDateBR, parseNum } from '../lib/utils';
+import { displayHeightCm, calculateIMC, formatDateBR, parseNum } from '../lib/utils';
 import { HistoryDropdown } from './HistoryDropdown';
 import { CustomSelect, SelectOption } from './CustomSelect';
 import { togglePinnedPatientCode } from '../services/storage';
@@ -232,7 +232,7 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-12 space-y-5">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-3">
       {/* Top Subheader - Compact & Aligned Top-Right */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 pb-2">
         <div className="flex items-center gap-2.5 sm:gap-3">
@@ -240,8 +240,8 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
             <Users className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
           </div>
           <div>
-            <h1 className="font-display text-[30px] leading-tight text-ink sm:text-[38px]">Pacientes</h1>
-            <p className="mt-1 text-[14px] text-slate-500">
+            <h1 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">Pacientes</h1>
+            <p className="mt-0.5 text-[13.5px] text-slate-500">
               Evolução, histórico de consultas e mensagens
             </p>
           </div>
@@ -274,7 +274,7 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
       {/* Accordion Patient List */}
       <div className="space-y-3">
         {filteredSummaries.length === 0 ? (
-          <div className="p-12 text-center bg-white/95 rounded-3xl border border-slate-200 text-slate-500 text-xs shadow-xs">
+          <div className="p-7 text-center bg-white/95 rounded-3xl border border-slate-200 text-slate-500 text-xs shadow-xs">
             <Users className="w-10 h-10 text-slate-300 mx-auto mb-2" />
             <p className="font-bold text-slate-700 text-sm">Nenhum paciente encontrado</p>
             <p className="text-slate-400 mt-1">Tente buscar com outros termos ou altere o filtro de ordenação.</p>
@@ -477,7 +477,7 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
 
                 {/* Expanded Accordion Body (Rendered In-Place) */}
                 {isExpanded && (
-                  <div className="p-4 sm:p-6 border-t border-sky-100/90 bg-slate-50/50 space-y-6 animate-in fade-in slide-in-from-top-2 duration-300">
+                  <div className="p-4 sm:p-6 border-t border-sky-100/90 bg-slate-50/50 space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
                     {/* Top Credentials & Direct Actions Bar */}
                     <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -564,7 +564,7 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
                     </div>
 
                     {/* Evolution Charts */}
-                    <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-xs space-y-3">
+                    <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/90 shadow-xs space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-1 border-b border-slate-100">
                         <h4 className="font-semibold text-slate-900 text-xs sm:text-sm flex items-center gap-2">
                           <Activity className="w-4 h-4 text-emerald-600" />
@@ -604,7 +604,7 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
                     </div>
 
                     {/* Complete Anthropometric Assessment of the Active Consultation */}
-                    <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-xs space-y-4">
+                    <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/90 shadow-xs space-y-4">
                       <div className="flex items-center justify-between pb-2 border-b border-slate-100 flex-wrap gap-2">
                         <div className="flex items-center gap-2">
                           <Scale className="w-4 h-4 text-emerald-600" />
@@ -834,7 +834,7 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
                     </div>
 
                     {/* Timeline of All Consultations for this Patient */}
-                    <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-xs space-y-3">
+                    <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/90 shadow-xs space-y-3">
                       <h4 className="font-semibold text-slate-900 text-xs sm:text-sm flex items-center gap-2">
                         <FileText className="w-4 h-4 text-sky-600" />
                         Histórico de Prontuários ({p.history.length})
@@ -870,7 +870,7 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
                                     )}
                                   </div>
                                   <p className="text-xs text-slate-600 mt-0.5">
-                                    Peso: <b>{report.formData.peso} kg</b> • Altura: <b>{report.formData.altura} cm</b> • Dieta: <b>{report.formData.tipoDieta || 'Padrão'}</b>
+                                    Peso: <b>{report.formData.peso} kg</b> • Altura: <b>{displayHeightCm(report.formData.altura)} cm</b> • Dieta: <b>{report.formData.tipoDieta || 'Padrão'}</b>
                                   </p>
                                 </div>
 

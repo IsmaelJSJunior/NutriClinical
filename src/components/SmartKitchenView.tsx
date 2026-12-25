@@ -19,6 +19,7 @@ import {
   WheatOff,
   CakeSlice,
   Lightbulb,
+  ChevronDown,
 } from 'lucide-react';
 import { RecipeItem } from '../types';
 import { requestRecipesAI, getRecipeQuota } from '../services/ai';
@@ -53,6 +54,30 @@ const QUICK_PROMPTS = [
   'Almoço pós-treino para hipertrofia com frango e batata doce',
   'Opção vegetariana balanceada com alto teor de ferro',
 ];
+
+/** Valor nutricional sempre visível; ingredientes e preparo abrem ao clicar. */
+const RecipeBody: React.FC<{ recipe: { ingredientes: string; preparo: string; nutricao: string } }> = ({ recipe }) => (
+  <>
+    <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900">{recipe.nutricao}</p>
+    <details className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-1 py-1 text-[13px] font-medium text-brand-700 [&::-webkit-details-marker]:hidden">
+        <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+        <span className="group-open:hidden">Ver ingredientes e preparo</span>
+        <span className="hidden group-open:inline">Fechar receita</span>
+      </summary>
+      <div className="mt-1.5 space-y-2.5 text-[13px] leading-relaxed text-slate-700">
+        <div>
+          <h4 className="font-semibold text-ink">Ingredientes</h4>
+          <p className="whitespace-pre-wrap">{recipe.ingredientes}</p>
+        </div>
+        <div>
+          <h4 className="font-semibold text-ink">Modo de preparo</h4>
+          <p className="whitespace-pre-wrap">{recipe.preparo}</p>
+        </div>
+      </div>
+    </details>
+  </>
+);
 
 export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
   onBack,
@@ -210,7 +235,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-10 space-y-5">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-3">
       {/* Top Subheader - Standardized Design System with Integrated Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 gap-3">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -218,8 +243,8 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
             <ChefHat className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="font-display text-[30px] leading-tight text-ink sm:text-[38px]">Receitas</h1>
-            <p className="mt-1 text-[14px] text-slate-500 truncate">
+            <h1 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">Receitas</h1>
+            <p className="mt-0.5 text-[13.5px] text-slate-500 truncate">
               Pratos saudáveis adaptados ao objetivo clínico e restrições
             </p>
           </div>
@@ -295,7 +320,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
       {activeTab === 'generator' && (
         <>
           {/* Prompt Search Box & Suggestions */}
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3.5">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-sm space-y-3.5">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -410,19 +435,19 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
           </div>
 
           {/* Recipes Output Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-3">
             {recipes.map((recipe, index) => {
               const saved = isSaved(recipe.nome);
               return (
                 <div
                   key={index}
-                  className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-md hover:shadow-lg transition flex flex-col justify-between space-y-4"
+                  className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-md hover:shadow-lg transition flex flex-col justify-between"
                 >
-                  <div className="space-y-4">
-                    <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center font-semibold shadow-xs shrink-0">
-                          <UtensilsCrossed className="w-6 h-6" />
+                        <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-semibold shadow-xs shrink-0">
+                          <UtensilsCrossed className="w-[18px] h-[18px]" />
                         </div>
                         <div>
                           <h3 className="font-semibold text-slate-900 text-base leading-tight">
@@ -456,38 +481,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Ingredientes */}
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                        Ingredientes
-                      </h4>
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs font-medium text-slate-700 whitespace-pre-wrap leading-relaxed">
-                        {recipe.ingredientes}
-                      </div>
-                    </div>
-
-                    {/* Modo de Preparo */}
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-sky-500" />
-                        Modo de Preparo
-                      </h4>
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs font-medium text-slate-700 whitespace-pre-wrap leading-relaxed">
-                        {recipe.preparo}
-                      </div>
-                    </div>
-
-                    {/* Informações Nutricionais */}
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                        <Flame className="w-3.5 h-3.5 text-amber-600" />
-                        Tabela Nutricional Aproximada
-                      </h4>
-                      <p className="text-xs font-bold text-amber-900 bg-amber-50 p-2.5 rounded-xl border border-amber-200/80">
-                        {recipe.nutricao}
-                      </p>
-                    </div>
+                    <RecipeBody recipe={recipe} />
                   </div>
                 </div>
               );
@@ -521,7 +515,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
       {activeTab === 'saved' && (
         <div className="space-y-4">
           {savedRecipes.length === 0 ? (
-            <div className="bg-white/95 backdrop-blur-md rounded-3xl p-10 border border-slate-200 text-center space-y-3 shadow-sm">
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl p-6 border border-slate-200 text-center space-y-3 shadow-sm">
               <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-600 shadow-2xs">
                 <Bookmark className="w-7 h-7" />
               </div>
@@ -538,17 +532,17 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 items-start gap-3">
               {savedRecipes.map((recipe, index) => (
                 <div
                   key={index}
-                  className="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-7 border border-rose-100/90 shadow-md hover:shadow-lg transition flex flex-col justify-between space-y-4 relative"
+                  className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-rose-100/90 shadow-md hover:shadow-lg transition flex flex-col justify-between relative"
                 >
-                  <div className="space-y-4">
-                    <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center font-semibold shadow-xs shrink-0">
-                          <UtensilsCrossed className="w-6 h-6" />
+                        <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-semibold shadow-xs shrink-0">
+                          <UtensilsCrossed className="w-[18px] h-[18px]" />
                         </div>
                         <div>
                           <h3 className="font-semibold text-slate-900 text-base leading-tight">
@@ -578,38 +572,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Ingredientes */}
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                        Ingredientes
-                      </h4>
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs font-medium text-slate-700 whitespace-pre-wrap leading-relaxed">
-                        {recipe.ingredientes}
-                      </div>
-                    </div>
-
-                    {/* Modo de Preparo */}
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-sky-500" />
-                        Modo de Preparo
-                      </h4>
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs font-medium text-slate-700 whitespace-pre-wrap leading-relaxed">
-                        {recipe.preparo}
-                      </div>
-                    </div>
-
-                    {/* Informações Nutricionais */}
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                        <Flame className="w-3.5 h-3.5 text-amber-600" />
-                        Tabela Nutricional Aproximada
-                      </h4>
-                      <p className="text-xs font-bold text-amber-900 bg-amber-50 p-2.5 rounded-xl border border-amber-200/80">
-                        {recipe.nutricao}
-                      </p>
-                    </div>
+                    <RecipeBody recipe={recipe} />
                   </div>
                 </div>
               ))}

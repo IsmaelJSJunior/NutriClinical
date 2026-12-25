@@ -2,7 +2,6 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { normalizePatientCode, patientEmailFromCode, isValidPatientCode, MIN_PASSWORD_LENGTH } from '../lib/patientAccount';
 import { UserRole } from '../types';
-import { DEMO_AUTH, DEMO_BLOCKED, isDemo } from './demo';
 
 /**
  * Estado de login do app.
@@ -40,7 +39,7 @@ const GUEST: AuthState = {
   passwordRecovery: false,
 };
 
-let state: AuthState = isDemo ? DEMO_AUTH : { ...GUEST, loading: isSupabaseConfigured };
+let state: AuthState = { ...GUEST, loading: isSupabaseConfigured };
 const listeners = new Set<(s: AuthState) => void>();
 
 function setState(next: AuthState) {
@@ -131,7 +130,7 @@ let lastUserId: string | null | undefined;
 /** true enquanto a pessoa veio do link "Esqueci minha senha" e ainda não trocou a senha. */
 let recovering = false;
 
-if (isSupabaseConfigured && !isDemo) {
+if (isSupabaseConfigured) {
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
       recovering = true;
@@ -167,7 +166,6 @@ function friendlyAuthError(message?: string): string {
 }
 
 function ensureConfigured() {
-  if (isDemo) throw new Error(DEMO_BLOCKED);
   if (!isSupabaseConfigured) throw new Error('O acesso ainda não está ativo: falta ligar o banco de dados (Supabase) ao site.');
 }
 
@@ -253,7 +251,6 @@ export async function signInPatient(code: string, password: string): Promise<Aut
 }
 
 export async function signOut(): Promise<void> {
-  if (isDemo) throw new Error(DEMO_BLOCKED);
   await supabase.auth.signOut();
   lastUserId = null;
   setState(GUEST);

@@ -85,7 +85,7 @@ const SAMPLE_AGENDA = [
 // Peças reaproveitadas (mesmas classes das telas reais)
 // ---------------------------------------------------------------------
 export const PatientRow: React.FC<{ p: (typeof SAMPLE_PATIENTS)[number]; compact?: boolean }> = ({ p, compact }) => (
-  <li className="flex items-center gap-3 px-5 py-4">
+  <li className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
     <div className="flex min-w-0 flex-1 items-center gap-3.5 text-left">
       <div className="relative">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[14px] font-semibold text-brand-800">
@@ -99,10 +99,10 @@ export const PatientRow: React.FC<{ p: (typeof SAMPLE_PATIENTS)[number]; compact
       </div>
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <span className="truncate font-medium text-ink">{p.name}</span>
+          <span className="min-w-0 font-medium leading-snug text-ink">{p.name}</span>
           {p.pinned && <Pin className="h-3 w-3 shrink-0 rotate-45 fill-copper-500 text-copper-500" />}
         </div>
-        <div className="mt-0.5 truncate text-[12.5px] text-slate-500">
+        <div className="mt-0.5 text-[12.5px] leading-snug text-slate-500">
           <span className="font-mono">{p.code}</span> · {p.kg} kg · IMC {p.imc}
           {!compact && ` · ${p.goal}`}
         </div>
@@ -110,13 +110,13 @@ export const PatientRow: React.FC<{ p: (typeof SAMPLE_PATIENTS)[number]; compact
     </div>
     {!compact && (
       <div className="flex shrink-0 items-center gap-1">
-        <span className="rounded-full p-2 text-slate-300">
+        <span className="hidden rounded-full p-2 text-slate-300 sm:block">
           <Pin className="h-4 w-4" />
         </span>
-        <span className="rounded-full p-2 text-slate-300">
+        <span className="hidden rounded-full p-2 text-slate-300 sm:block">
           <Trash2 className="h-4 w-4" />
         </span>
-        <span className="btn-secondary ml-1 px-3.5 py-2 text-[13px]">
+        <span className="btn-secondary ml-1 hidden px-3.5 py-2 text-[13px] sm:inline-flex">
           Abrir <ChevronRight className="h-3.5 w-3.5" />
         </span>
       </div>
@@ -125,12 +125,12 @@ export const PatientRow: React.FC<{ p: (typeof SAMPLE_PATIENTS)[number]; compact
 );
 
 export const AgendaRow: React.FC<{ a: (typeof SAMPLE_AGENDA)[number] }> = ({ a }) => (
-  <div className="flex w-full items-start gap-3 rounded-xl px-2 py-2.5 text-left">
+  <div className="flex w-full items-start gap-3 rounded-xl px-2 py-1.5 text-left">
     <span className="tabular w-11 shrink-0 pt-0.5 text-[13px] font-medium text-ink">{a.time}</span>
     <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${getCategoryStyle(a.type).dotClass}`} />
     <span className="min-w-0">
-      <span className="block truncate text-[14px] text-ink">{a.title}</span>
-      <span className="block truncate text-[12px] text-slate-500">{a.type}</span>
+      <span className="block text-[14px] text-ink">{a.title}</span>
+      <span className="block text-[12px] text-slate-500">{a.type}</span>
     </span>
   </div>
 );
@@ -253,15 +253,9 @@ ALMOÇO (12h30)
 • 120 g de frango grelhado
 • Salada verde à vontade
 
-LANCHE DA TARDE (16h)
-• 1 iogurte natural
-• 1 col. de aveia
-• 6 morangos
-
 JANTAR (19h30)
 • 1 filé de peixe assado
-• Legumes no vapor
-• 2 col. de purê de batata-doce`}
+• Legumes no vapor`}
           </div>
         </div>
         <div className="space-y-3">
@@ -285,14 +279,14 @@ JANTAR (19h30)
 // ---------------------------------------------------------------------
 export const SkinfoldSnippet: React.FC = () => (
   <div className="space-y-3 text-xs">
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-3 items-end gap-2">
       {[
         ['1. Tríceps', '18'],
-        ['2. Subescapular', '16'],
+        ['2. Subescap.', '16'],
         ['5. Suprailíaca', '14'],
       ].map(([l, v]) => (
         <div key={l}>
-          <span className="mb-1 block whitespace-nowrap text-[11px] font-bold tracking-tight text-slate-600">{l}</span>
+          <span className="mb-1 block text-[11px] font-semibold leading-tight text-slate-600">{l}</span>
           <div className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-center font-bold text-slate-800">{v}</div>
         </div>
       ))}

@@ -190,12 +190,12 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
   ];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 sm:pt-10">
+    <div className="mx-auto max-w-7xl px-4 pt-3 sm:px-6 sm:pt-5">
       {/* Saudação */}
-      <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }}>
-          <p className="text-[14px] text-slate-500 first-letter:uppercase">{dateLabel}</p>
-          <h1 className="font-display mt-1 text-[34px] leading-tight text-ink sm:text-[42px]">
+          <p className="text-[13px] text-slate-500 first-letter:uppercase">{dateLabel}</p>
+          <h1 className="font-display text-[23px] leading-tight text-ink sm:text-[28px]">
             {greeting()}
             {firstName ? <>, <span className="text-brand-700">{firstName}</span></> : null}
           </h1>
@@ -216,7 +216,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
       </header>
 
       {/* Números do consultório */}
-      <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="mt-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         {STATS.map((st, i) => (
           <motion.button
             key={st.label}
@@ -225,21 +225,21 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1 + i * 0.05, ease: EASE }}
             whileHover={{ y: -2 }}
-            className="card group relative flex flex-col items-stretch justify-start p-4 text-left transition-shadow sm:p-5 hover:shadow-md"
+            className="card group relative flex flex-col items-stretch justify-start px-3.5 py-2.5 text-left transition-shadow sm:px-4 sm:py-3 hover:shadow-md"
           >
             <div className="flex items-center justify-between">
               <span className="text-[13px] text-slate-500">{st.label}</span>
               <st.icon className={`h-4 w-4 ${st.highlight ? 'text-copper-600' : 'text-slate-300 group-hover:text-brand-600'} transition-colors`} />
             </div>
-            <div className={`tabular font-display mt-3 text-[34px] leading-none ${st.highlight ? 'text-copper-700' : 'text-ink'}`}>
+            <div className={`tabular font-display mt-1 text-[24px] leading-none ${st.highlight ? 'text-copper-700' : 'text-ink'}`}>
               {st.value}
             </div>
-            <div className="mt-2 text-[12.5px] text-slate-400">{st.hint}</div>
+            <div className="mt-1 text-[12px] text-slate-500">{st.hint}</div>
           </motion.button>
         ))}
       </section>
 
-      <section className="mt-6 grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
+      <section className="mt-3 grid grid-cols-1 items-start gap-3 xl:grid-cols-12">
         {/* Pacientes */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
@@ -247,7 +247,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
           transition={{ duration: 0.7, delay: 0.2, ease: EASE }}
           className="card min-w-0 xl:col-span-8"
         >
-          <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-baseline gap-2">
               <h2 className="text-[17px] font-semibold tracking-tight text-ink">Pacientes</h2>
               <span className="tabular text-[13px] text-slate-400">{uniquePatients.length}</span>
@@ -305,7 +305,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
           </div>
 
           {sortedPatients.length === 0 ? (
-            <div className="px-6 py-16 text-center">
+            <div className="px-6 py-8 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-700">
                 <Users className="h-5 w-5" />
               </div>
@@ -331,7 +331,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
                 ).length;
 
                 return (
-                  <li key={patient.code} className="group flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center">
+                  <li key={patient.code} className="group flex flex-col gap-1 px-4 py-2.5 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center">
                     <button className="flex min-w-0 flex-1 items-center gap-3.5 text-left" onClick={() => setSelectedModalReport(activeReport)}>
                       <div className="relative">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[14px] font-semibold text-brand-800">
@@ -404,7 +404,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
           {sortedPatients.length > 0 && (
             <button
               onClick={onViewPatients}
-              className="flex w-full items-center justify-center gap-1.5 border-t border-slate-100 py-3.5 text-[13px] font-medium text-brand-700 transition hover:bg-slate-50"
+              className="flex w-full items-center justify-center gap-1.5 border-t border-slate-100 py-2.5 text-[13px] font-medium text-brand-700 transition hover:bg-slate-50"
             >
               Ver evolução de todos os pacientes <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -416,7 +416,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, delay: 0.28, ease: EASE }}
-          className="card min-w-0 p-5 xl:col-span-4"
+          className="card min-w-0 p-4 xl:col-span-4"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[17px] font-semibold tracking-tight text-ink">Agenda</h2>

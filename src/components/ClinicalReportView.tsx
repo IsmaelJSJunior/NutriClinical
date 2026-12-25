@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { ReportRecord, AiNutritionPlan } from '../types';
 import { BlockCopyButton } from './BlockCopyButton';
-import { copyToClipboard, calculateIMC, parseNum } from '../lib/utils';
+import { displayHeightCm, copyToClipboard, calculateIMC, parseNum } from '../lib/utils';
 import { requestRefinePlanAI } from '../services/ai';
 import { dataStore } from '../services/storage';
 import { exportClinicalReportPDF } from '../services/pdfExport';
@@ -209,7 +209,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-10 space-y-5">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-3">
       {/* Top Action Bar - Standardized Design System */}
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden pb-2">
         <div className="flex items-center gap-2.5 sm:gap-3">
@@ -217,7 +217,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
             <FileCheck className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div>
-            <h1 className="font-display text-[30px] leading-tight text-ink sm:text-[38px]">Prontuário</h1>
+            <h1 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">Prontuário</h1>
             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
               <span className="text-[12px] sm:text-xs text-slate-600 font-bold">{formData.nome}</span>
               <span className="text-slate-300">•</span>
@@ -281,9 +281,9 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
       </div>
 
       {/* Main Clinical Document Container (Printable) */}
-      <div className="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200 shadow-xl space-y-6 print:border-none print:shadow-none print:p-0">
+      <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-md space-y-4 print:border-none print:shadow-none print:p-0">
         {/* Printable Official Header */}
-        <div className="pb-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="pb-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-14 h-14 shrink-0">
               <img src="/brand/logo-256.webp" alt="NutriClinical Logo" className="w-full h-full object-contain" />
@@ -315,7 +315,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
         </div>
 
         {/* Patient Summary Bar */}
-        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
+        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
           <div>
             <span className="text-slate-400 font-bold block text-[11px] uppercase">Paciente</span>
             <span className="font-semibold text-slate-800 text-sm break-words block">{formData.nome}</span>
@@ -328,7 +328,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
 
           <div>
             <span className="text-slate-400 font-bold block text-[11px] uppercase">Peso / Altura</span>
-            <span className="font-bold text-slate-700">{formData.peso} kg • {formData.altura} cm</span>
+            <span className="font-bold text-slate-700">{formData.peso} kg • {displayHeightCm(formData.altura)} cm</span>
           </div>
 
           <div>
@@ -348,7 +348,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
         </div>
 
         {/* BLOCO DE ANTROPOMETRIA CLÍNICA & COMPOSIÇÃO CORPORAL */}
-        <div className="p-3 sm:p-5 rounded-3xl bg-slate-50/90 border border-slate-200/90 space-y-4">
+        <div className="p-3 sm:p-4 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3">
           <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 flex-wrap gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shadow-2xs">
@@ -579,7 +579,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
         </div>
 
         {/* SECTION 1: Plano Alimentar (Thematic Emojis & Compact Bullets) */}
-        <div className="space-y-3 pt-2">
+        <div className="space-y-2">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
@@ -597,12 +597,12 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
             rows={12}
             value={mealPlanText}
             onChange={(e) => setMealPlanText(e.target.value)}
-            className="w-full p-4 rounded-2xl bg-slate-50/70 border border-slate-200 text-slate-800 text-sm font-mono leading-relaxed focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-y print:hidden"
+            className="w-full p-3 rounded-xl bg-slate-50/70 border border-slate-200 text-slate-800 text-sm font-mono leading-relaxed focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-y [field-sizing:content] min-h-[76px] print:hidden"
           />
         </div>
 
         {/* SECTION 2: Treino e Atividade Física */}
-        <div className="space-y-3 pt-2">
+        <div className="space-y-2">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
@@ -620,12 +620,12 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
             rows={4}
             value={trainingText}
             onChange={(e) => setTrainingText(e.target.value)}
-            className="w-full p-4 rounded-2xl bg-slate-50/70 border border-slate-200 text-slate-800 text-sm font-mono leading-relaxed focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-y print:hidden"
+            className="w-full p-3 rounded-xl bg-slate-50/70 border border-slate-200 text-slate-800 text-sm font-mono leading-relaxed focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-y [field-sizing:content] min-h-[76px] print:hidden"
           />
         </div>
 
         {/* SECTION 3: Suplementação Estratégica */}
-        <div className="space-y-3 pt-2">
+        <div className="space-y-2">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center">
@@ -643,12 +643,12 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
             rows={4}
             value={supplementsText}
             onChange={(e) => setSupplementsText(e.target.value)}
-            className="w-full p-4 rounded-2xl bg-slate-50/70 border border-slate-200 text-slate-800 text-sm font-mono leading-relaxed focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-y print:hidden"
+            className="w-full p-3 rounded-xl bg-slate-50/70 border border-slate-200 text-slate-800 text-sm font-mono leading-relaxed focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-y [field-sizing:content] min-h-[76px] print:hidden"
           />
         </div>
 
         {/* SECTION 4: Rastreamento Clínico & Carências */}
-        <div className="space-y-3 pt-2">
+        <div className="space-y-2">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
@@ -667,7 +667,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
               rows={4}
               value={deficienciasText}
               onChange={(e) => setDeficienciasText(e.target.value)}
-              className="w-full p-3 rounded-xl bg-white border border-amber-200 text-slate-800 text-sm font-mono leading-relaxed focus:ring-2 focus:ring-amber-500 focus:outline-none resize-y print:hidden"
+              className="w-full p-3 rounded-xl bg-white border border-amber-200 text-slate-800 text-sm font-mono leading-relaxed focus:ring-2 focus:ring-amber-500 focus:outline-none resize-y [field-sizing:content] min-h-[76px] print:hidden"
             />
           </div>
         </div>
@@ -691,7 +691,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
       </div>
 
       {/* AI Magic Refinement Box ("Revisão Mágica por IA") */}
-      <div className="bg-slate-900 rounded-3xl p-6 sm:p-7 text-white shadow-xl print:hidden border border-indigo-800/50 space-y-4">
+      <div className="bg-slate-900 rounded-2xl p-4 sm:p-5 text-white shadow-xl print:hidden border border-indigo-800/50 space-y-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-amber-400 flex items-center justify-center text-slate-950 font-semibold shadow-md">
             <Wand2 className="w-5 h-5" />

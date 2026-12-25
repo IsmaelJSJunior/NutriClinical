@@ -18,7 +18,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { ReportRecord } from '../types';
-import { copyToClipboard, calculateIMC, formatDateBR } from '../lib/utils';
+import { displayHeightCm, copyToClipboard, calculateIMC, formatDateBR } from '../lib/utils';
 import { BlockCopyButton } from './BlockCopyButton';
 import { exportClinicalReportPDF } from '../services/pdfExport';
 import { professionalName, professionalSignature } from '../services/auth';
@@ -209,7 +209,7 @@ _NutriClinical • ${professionalName()}_`;
                 Peso / Altura
               </span>
               <span className="text-sm font-semibold text-slate-800">
-                {formData.peso} kg • {formData.altura} cm
+                {formData.peso} kg • {displayHeightCm(formData.altura)} cm
               </span>
             </div>
             <div>

@@ -508,7 +508,7 @@ export const ChatHubView: React.FC<{
   ) as { code: string; name: string; latestReport: ReportRecord }[];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-10 space-y-5">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-3">
       {/* Top Subheader - Standardized Design System */}
       <div className="flex items-center justify-between pb-2">
         <div className="flex items-center gap-2.5 sm:gap-3">
@@ -516,8 +516,8 @@ export const ChatHubView: React.FC<{
             <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div>
-            <h1 className="font-display text-[30px] leading-tight text-ink sm:text-[38px]">Mensagens</h1>
-            <p className="mt-1 text-[14px] text-slate-500">
+            <h1 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">Mensagens</h1>
+            <p className="mt-0.5 text-[13.5px] text-slate-500">
               Atendimento e orientações com pacientes em tempo real
             </p>
           </div>
@@ -528,7 +528,7 @@ export const ChatHubView: React.FC<{
         </span>
       </div>
 
-      <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-3.5">
+      <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-sm space-y-3.5">
         <div>
           <h2 className="text-lg sm:text-xl font-semibold text-slate-900">Conversas com Pacientes</h2>
           <p className="text-xs text-slate-500 font-medium">

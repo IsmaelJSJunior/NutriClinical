@@ -288,7 +288,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
   const selectedFtItem = FATOR_TERMICO_OPTIONS.find((o) => o.value === data.fatorTermico);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-8 space-y-5">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-3">
       {/* 1. Subheader Padronizado & Ações Rápidas Integradas */}
       <div className="flex items-center justify-between pb-2 gap-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -296,10 +296,10 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
             <Calculator className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="font-display text-[30px] leading-tight text-ink sm:text-[38px]">
+            <h1 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">
               Calculadora clínica
             </h1>
-            <p className="mt-1 text-[14px] text-slate-500 truncate">
+            <p className="mt-0.5 text-[13.5px] text-slate-500 truncate">
               Estimativas para acamados, taxa metabólica e vazão enteral
             </p>
           </div>

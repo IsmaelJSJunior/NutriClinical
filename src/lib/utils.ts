@@ -17,6 +17,12 @@ export function parseHeightCm(value: string | undefined | null): number {
   return n < 3 ? n * 100 : n;
 }
 
+/** Altura pronta para mostrar na tela, sempre em centímetros ("1,65" vira "165"). */
+export function displayHeightCm(value: string | undefined | null): string {
+  const cm = parseHeightCm(value);
+  return isNaN(cm) ? '--' : String(Math.round(cm * 10) / 10).replace('.', ',');
+}
+
 /** true quando a altura parece ter sido digitada em metros. */
 export function heightLooksLikeMeters(value: string | undefined | null): boolean {
   const n = parseNum(value);
