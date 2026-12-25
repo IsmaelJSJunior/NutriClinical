@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { DEMO_BLOCKED, isDemo } from './demo';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -15,11 +16,14 @@ if (!isSupabaseConfigured) {
 
 export const supabase = createClient(url || 'http://localhost:54321', anonKey || 'chave-nao-configurada', {
   auth: {
-    persistSession: true,
-    autoRefreshToken: true,
+    // Na demonstração, o login real guardado no navegador não é lido nem alterado.
+    persistSession: !isDemo,
+    autoRefreshToken: !isDemo,
     // Necessário para o link do e-mail "Esqueci minha senha" abrir a tela de nova senha.
-    detectSessionInUrl: true,
+    detectSessionInUrl: !isDemo,
   },
+  // Trava extra: na demonstração nenhuma chamada sai para o banco.
+  ...(isDemo ? { global: { fetch: async () => { throw new Error(DEMO_BLOCKED); } } } : {}),
 });
 
 /** Pasta privada onde ficam fotos de evolução e imagens do chat. */

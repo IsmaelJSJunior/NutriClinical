@@ -30,12 +30,15 @@ import {
   Database,
   Wifi,
   BatteryFull,
+  RotateCcw,
+  MousePointerClick,
+  Stethoscope,
+  UserRound,
 } from 'lucide-react';
 import { Brand } from './ui/Brand';
 import { CONTACT_URL } from '../config';
 import {
   ScaledFrame,
-  DashboardPreview,
   PatientPortalPreview,
   PortalNavPreview,
   PatientRow,
@@ -122,14 +125,14 @@ const LandingHeader: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOpenPat
       className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-6"
     >
       <div
-        className={`mx-auto grid max-w-6xl grid-cols-[1fr_auto] items-center gap-4 rounded-full px-3 py-2 transition-[background-color,box-shadow] duration-500 sm:px-4 md:grid-cols-[1fr_auto_1fr] ${
+        className={`mx-auto grid h-14 max-w-6xl grid-cols-[1fr_auto] items-center gap-4 rounded-full px-2.5 transition-[background-color,box-shadow] duration-500 lg:grid-cols-[1fr_auto_1fr] ${
           scrolled ? 'bg-white/80 shadow-lg ring-1 ring-slate-900/5 backdrop-blur-xl' : 'bg-transparent'
         }`}
       >
-        <a href="#topo" className="justify-self-start rounded-lg pl-1" aria-label="NutriClinical — início">
+        <a href="#topo" className="flex items-center justify-self-start rounded-full" aria-label="NutriClinical — início">
           <Brand size="sm" />
         </a>
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Seções">
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Seções">
           {NAV_LINKS.map(([label, href]) => (
             <a
               key={href}
@@ -148,7 +151,7 @@ const LandingHeader: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOpenPat
             Entrar
           </button>
           <button
-            className="rounded-full p-2 text-slate-700 transition hover:bg-slate-900/5 md:hidden"
+            className="rounded-full p-2 text-slate-700 transition hover:bg-slate-900/5 lg:hidden"
             onClick={() => setMenuOpen((o) => !o)}
             aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
             aria-expanded={menuOpen}
@@ -165,7 +168,7 @@ const LandingHeader: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOpenPat
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25, ease: EASE }}
-            className="mx-auto mt-2 max-w-6xl rounded-3xl bg-white p-2 shadow-xl ring-1 ring-slate-900/5 md:hidden"
+            className="mx-auto mt-2 max-w-6xl rounded-3xl bg-white p-2 shadow-xl ring-1 ring-slate-900/5 lg:hidden"
           >
             {NAV_LINKS.map(([label, href]) => (
               <a
@@ -196,58 +199,131 @@ const LandingHeader: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOpenPat
 // ---------------------------------------------------------------------
 // Prévia do sistema no hero: a tela "Início" real, dentro de uma janela
 // ---------------------------------------------------------------------
+type DemoLayout = { width: number; height: number };
+
+/** Tamanho "de verdade" da tela mostrada: computador, tablet ou celular, conforme o espaço. */
+function demoLayout(available: number): DemoLayout {
+  if (available >= 960) return { width: 1280, height: 850 };
+  if (available >= 600) return { width: Math.max(768, Math.round(available * 1.1)), height: 940 };
+  return { width: Math.max(360, Math.round(available * 1.08)), height: 700 };
+}
+
 const HeroPreview: React.FC = () => {
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'start 25%'] });
-  const smooth = useSpring(scrollYProgress, { stiffness: 80, damping: 22 });
-  const rotateX = useTransform(smooth, [0, 1], [18, 0]);
-  const scale = useTransform(smooth, [0, 1], [0.92, 1]);
-  // No celular a tela é desenhada um pouco mais estreita para não ficar minúscula
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 640);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 639px)');
-    const on = () => setNarrow(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
+  const box = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [available, setAvailable] = useState(0);
+  const [start, setStart] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [round, setRound] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setAvailable(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
+  // Carrega a demonstração só depois que a página já apareceu, para não atrasar a abertura
+  useEffect(() => {
+    const t = setTimeout(() => setStart(true), 700);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin === window.location.origin && e.source === frame.current?.contentWindow && e.data === 'nc-demo-ready') {
+        setReady(true);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  // Fora da prévia, a rolagem volta a ser da página
+  const release = () => frame.current?.contentWindow?.postMessage('nc-demo-idle', window.location.origin);
+  useEffect(() => {
+    if (!box.current) return;
+    const io = new IntersectionObserver(([entry]) => !entry.isIntersecting && release());
+    io.observe(box.current);
+    return () => io.disconnect();
+  }, []);
+
+  const restart = () => {
+    setReady(false);
+    setRound((r) => r + 1);
+  };
+
+  const { width, height } = demoLayout(available);
+  const scale = available ? available / width : 1;
+
   return (
-    <div ref={ref} className="relative mx-auto mt-16 max-w-6xl [perspective:1600px] sm:mt-20">
+    <motion.div
+      initial={{ opacity: 0, y: 36 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 1, delay: 0.55, ease: EASE }}
+      className="relative mx-auto mt-12 max-w-6xl sm:mt-14"
+    >
       {/* halo simétrico atrás da janela */}
       <div
         aria-hidden
-        className="absolute inset-x-[10%] -top-10 bottom-0 rounded-full bg-[radial-gradient(closest-side,rgb(143_188_174/0.45),transparent)] blur-2xl"
+        className="absolute inset-x-[8%] -top-8 bottom-10 rounded-full bg-[radial-gradient(closest-side,rgb(143_188_174/0.4),transparent)] blur-2xl"
       />
-      <motion.div
-        initial={{ opacity: 0, y: 40 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 1.1, delay: 0.6, ease: EASE }}
-        style={{ rotateX, scale, transformOrigin: 'center top' }}
-        className="relative overflow-hidden rounded-[22px] bg-white shadow-2xl ring-1 ring-slate-900/10 sm:rounded-[28px]"
+      <div
+        onMouseLeave={release}
+        className="relative overflow-hidden rounded-2xl bg-cream shadow-[0_30px_80px_-30px_rgb(27_42_39/0.35)] ring-1 ring-ink/10 sm:rounded-[20px]"
       >
-        {/* barra da janela do navegador */}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-slate-900/[0.06] bg-white px-4 py-2.5">
-          <div className="flex gap-1.5">
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="h-2.5 w-2.5 rounded-full bg-slate-200" />
-            ))}
-          </div>
-          <div className="flex items-center gap-1.5 rounded-full bg-slate-50 px-4 py-1 text-[11px] text-slate-400 ring-1 ring-slate-900/5 sm:text-[12px]">
-            <Lock className="h-3 w-3" /> nutriclinical.app
-          </div>
-          <span />
+        {/* barra fina da janela */}
+        <div className="grid h-9 grid-cols-[1fr_auto_1fr] items-center border-b border-ink/[0.07] bg-white/80 px-3.5 text-[11.5px] text-slate-500">
+          <span className="flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+            <span className="hidden sm:inline">Demonstração</span>
+          </span>
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
+            <Lock className="h-3 w-3 text-slate-400" /> nutriclinical.vercel.app
+          </span>
+          <button
+            type="button"
+            onClick={restart}
+            className="flex h-8 items-center gap-1.5 justify-self-end rounded-lg px-1.5 transition hover:text-ink"
+            aria-label="Recomeçar a demonstração"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span className="hidden sm:inline">Recomeçar</span>
+          </button>
         </div>
-        <ScaledFrame width={narrow ? 1000 : 1180}>
-          <DashboardPreview />
-        </ScaledFrame>
-      </motion.div>
-    </div>
+
+        <div ref={box} className="relative overflow-hidden" style={{ height: Math.round(height * scale) }}>
+          {start && available > 0 && (
+            <iframe
+              key={round}
+              ref={frame}
+              src="/?demo=1"
+              title="Demonstração interativa do NutriClinical com pacientes fictícios"
+              className="absolute left-0 top-0 origin-top-left border-0"
+              style={{ width, height, transform: `scale(${scale})` }}
+            />
+          )}
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute inset-0 flex items-center justify-center bg-cream transition-opacity duration-700 ${
+              ready ? 'opacity-0' : 'opacity-100'
+            }`}
+          >
+            <img src="/brand/logo-128.webp" alt="" className="h-12 w-12 animate-pulse" />
+          </div>
+        </div>
+      </div>
+      <p className="relative mt-5 flex items-center justify-center gap-2 text-center text-[13.5px] text-slate-500">
+        <MousePointerClick className="h-4 w-4 shrink-0 text-brand-600" />
+        Pode clicar: é o sistema de verdade, com pacientes fictícios.
+      </p>
+    </motion.div>
   );
 };
 
-// ---------------------------------------------------------------------
-// Seções
-// ---------------------------------------------------------------------
 const PROFESSIONS = [
   'Nutricionistas',
   'Nutrólogos',
@@ -441,19 +517,21 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
             backgroundSize: '22px 22px',
           }}
         />
-        <div className="relative px-5 pb-20 pt-32 sm:px-6 sm:pt-40 lg:pb-28">
+        <div className="relative px-5 pb-20 pt-[88px] sm:px-6 sm:pt-[104px] lg:pb-28">
           <div className="mx-auto max-w-3xl text-center">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, delay: 0.2, ease: EASE }}
-              className="inline-flex items-center gap-2 rounded-full bg-white/70 py-1.5 pl-1.5 pr-3.5 text-[13px] text-slate-600 ring-1 ring-slate-900/5 backdrop-blur"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-brand-200/80 bg-gradient-to-b from-white to-brand-50 py-1 pl-1 pr-3.5 text-[12.5px] font-medium text-brand-800 shadow-sm sm:text-[13.5px]"
             >
-              <span className="rounded-full bg-brand-800 px-2 py-0.5 text-[11px] font-medium text-white">Plataforma</span>
-              Para nutricionistas e profissionais de saúde
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-800 text-white">
+                <Stethoscope className="h-3.5 w-3.5" />
+              </span>
+              Feito para profissionais de saúde
             </motion.div>
 
-            <h1 className="font-display mt-7 text-[44px] leading-[1.02] text-ink sm:text-[64px] lg:text-[76px]">
+            <h1 className="font-display mt-5 text-[44px] leading-[1.02] text-ink sm:text-[64px] lg:text-[76px]">
               <span className="block overflow-hidden pb-1">
                 <motion.span
                   className="block"
@@ -483,7 +561,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
               className="mx-auto mt-6 max-w-[38rem] text-[18px] leading-relaxed text-slate-600"
             >
               Prontuário, avaliação física, cálculos clínicos, plano alimentar com apoio de IA, agenda e um portal para o
-              paciente acompanhar tudo — com a sua identidade profissional.
+              paciente acompanhar tudo.
             </motion.p>
 
             <motion.div
@@ -492,12 +570,23 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
               transition={{ duration: 0.9, delay: 0.75, ease: EASE }}
               className="mt-9 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center"
             >
-              <button onClick={onOpenNutriLogin} className="btn-primary group px-6 py-3.5 text-[15px] sm:min-w-[230px]">
+              <button
+                onClick={onOpenNutriLogin}
+                className="group relative flex h-14 cursor-pointer items-center justify-between gap-4 overflow-hidden rounded-full bg-gradient-to-b from-brand-700 to-brand-900 pl-6 pr-2 text-[15px] font-semibold text-white shadow-[0_14px_30px_-12px_rgb(27_66_58/0.65),inset_0_1px_0_rgb(255_255_255/0.18)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_20px_36px_-12px_rgb(27_66_58/0.7),inset_0_1px_0_rgb(255_255_255/0.18)] active:translate-y-0 active:scale-[0.99] sm:w-[272px]"
+              >
                 Entrar como profissional
-                <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 transition-colors duration-300 group-hover:bg-white group-hover:text-brand-800">
+                  <ArrowRight className="h-[18px] w-[18px]" />
+                </span>
               </button>
-              <button onClick={onOpenPatientLogin} className="btn-secondary px-6 py-3.5 text-[15px] sm:min-w-[230px]">
+              <button
+                onClick={onOpenPatientLogin}
+                className="group flex h-14 cursor-pointer items-center justify-between gap-4 rounded-full bg-white pl-6 pr-2 text-[15px] font-semibold text-ink shadow-[0_10px_24px_-14px_rgb(27_42_39/0.35)] ring-1 ring-brand-900/10 transition duration-300 hover:-translate-y-0.5 hover:ring-brand-600/40 active:translate-y-0 active:scale-[0.99] sm:w-[272px]"
+              >
                 Sou paciente
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700 transition-colors duration-300 group-hover:bg-brand-800 group-hover:text-white">
+                  <UserRound className="h-[18px] w-[18px]" />
+                </span>
               </button>
             </motion.div>
 

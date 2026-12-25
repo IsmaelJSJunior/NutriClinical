@@ -407,3 +407,15 @@ p {
     background: white;
   }
 }
+
+/* Prévia interativa da página inicial (o sistema dentro de uma janela) */
+.demo-frame {
+  scrollbar-width: none;
+}
+.demo-frame::-webkit-scrollbar {
+  display: none;
+}
+.demo-idle,
+.demo-idle body {
+  overflow: hidden;
+}

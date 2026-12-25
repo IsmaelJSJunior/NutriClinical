@@ -191,7 +191,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           scrolled ? 'bg-cream/95 shadow-[0_1px_0_rgb(27_42_39/0.06)] backdrop-blur-xl' : 'bg-cream/0'
         }`}
       >
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
+        <div className={`mx-auto grid h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 ${role === 'nutri' ? 'grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_1fr]' : 'grid-cols-[1fr_auto]'}`}>
           <div className="flex min-w-0 items-center gap-2">
             {role === 'nutri' && currentView !== 'dashboard' && (
               <button
@@ -204,7 +204,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
             <button
               onClick={() => onNavigate(role === 'patient' ? 'patient-portal' : 'dashboard')}
-              className="shrink-0 rounded-lg"
+              className="flex shrink-0 items-center rounded-lg"
               aria-label="Ir para o início"
             >
               <Brand size="sm" />
@@ -218,7 +218,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Navegação principal do profissional (computador) */}
           {role === 'nutri' && (
-            <nav className="mx-auto hidden items-center gap-0.5 lg:flex" aria-label="Navegação principal">
+            <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Navegação principal">
               {NAV_ITEMS.map((item) => {
                 const active = isActive(item);
                 return (
@@ -251,7 +251,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </nav>
           )}
 
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 justify-self-end">
             {role !== 'admin' && <CloudSyncIndicator />}
             <AccountMenu
               role={role}

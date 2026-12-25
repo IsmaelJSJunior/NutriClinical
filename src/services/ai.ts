@@ -1,5 +1,6 @@
 import { AiNutritionPlan, PatientFormData, RecipeItem } from '../types';
 import { getAccessToken } from './supabase';
+import { demoResponse, isDemo } from './demo';
 
 /** Erro vindo do servidor (ex.: 401 sem login, 429 limite atingido). Não adianta repetir. */
 class ApiError extends Error {
@@ -9,6 +10,7 @@ class ApiError extends Error {
 }
 
 async function fetchWithRetry(url: string, options: RequestInit, retries = 2): Promise<any> {
+  if (isDemo) return demoResponse(url);
   const delays = [800, 1500];
 
   for (let i = 0; i < retries; i++) {

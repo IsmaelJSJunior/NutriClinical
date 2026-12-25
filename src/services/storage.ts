@@ -1,5 +1,6 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase, FILES_BUCKET, isSupabaseConfigured } from './supabase';
+import { demoData, isDemo } from './demo';
 import { AuthState, getAuthState, subscribeAuth } from './auth';
 import { ReportRecord, ChatMessage, Appointment, RecipeItem, WaterIntakeRecord, PatientPhoto } from '../types';
 
@@ -139,6 +140,17 @@ export class DataStore {
           /* ignora */
         }
       });
+    }
+    if (isDemo) {
+      // Demonstração da página inicial: dados fictícios, só na memória
+      const demo = demoData();
+      this.reports = demo.reports;
+      this.messages = demo.messages;
+      this.agenda = demo.agenda;
+      this.recipes = demo.recipes;
+      this.pinnedCodes = demo.pinned;
+      this.status = 'synced';
+      return;
     }
     subscribeAuth((s) => this.handleAuthChange(s));
   }
@@ -515,7 +527,8 @@ export class DataStore {
   }
 
   /** Executa uma gravação mostrando o indicador "salvando". */
-  private async withSync<T>(fn: () => Promise<T>): Promise<T> {
+  private async withSync<T>(fn: () => Promise<T>): Promise<T | undefined> {
+    if (isDemo) return undefined; // demonstração: nada é gravado
     this.setSyncing(true);
     try {
       const result = await fn();
@@ -997,6 +1010,7 @@ export class DataStore {
 
   // 13. Testar conexão
   public async testConnection(): Promise<{ success: boolean; latencyMs: number; message: string }> {
+    if (isDemo) return { success: true, latencyMs: 1, message: 'Demonstração: sem conexão com a nuvem' };
     const start = Date.now();
     this.setSyncing(true);
     try {

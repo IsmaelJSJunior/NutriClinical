@@ -9,7 +9,7 @@ interface BrandProps {
 }
 
 const MARK = { sm: 'h-8 w-8', md: 'h-9 w-9', lg: 'h-12 w-12' };
-const TEXT = { sm: 'text-[17px]', md: 'text-[19px]', lg: 'text-2xl' };
+const TEXT = { sm: 'text-[16px]', md: 'text-[18px]', lg: 'text-[22px]' };
 
 /** Logo + nome "NutriClinical" — usado em toda a interface. */
 export const Brand: React.FC<BrandProps> = ({ size = 'md', markOnly = false, tone = 'dark', className = '' }) => (
@@ -25,7 +25,7 @@ export const Brand: React.FC<BrandProps> = ({ size = 'md', markOnly = false, ton
     />
     {!markOnly && (
       <span
-        className={`font-display ${TEXT[size]} leading-none tracking-tight ${tone === 'light' ? 'text-white' : 'text-ink'}`}
+        className={`font-display ${TEXT[size]} font-extrabold uppercase leading-none tracking-[0.02em] ${tone === 'light' ? 'text-white' : 'text-ink'}`}
       >
         Nutri<span className={tone === 'light' ? 'text-brand-200' : 'text-brand-600'}>Clinical</span>
       </span>

@@ -1,9 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   Activity,
-  ArrowRight,
-  Calculator,
-  Calendar,
   Camera,
   ChevronDown,
   ChevronRight,
@@ -11,17 +8,12 @@ import {
   Droplets,
   Dumbbell,
   Eye,
-  MessageCircle,
   MessageSquare,
   Pin,
-  Plus,
   Printer,
-  Search,
   Trash2,
-  Users,
   Utensils,
   UtensilsCrossed,
-  ArrowUpDown,
 } from 'lucide-react';
 import { Brand } from '../ui/Brand';
 import { getCategoryStyle } from '../../lib/agendaCategories';
@@ -144,130 +136,6 @@ export const AgendaRow: React.FC<{ a: (typeof SAMPLE_AGENDA)[number] }> = ({ a }
 );
 
 export { SAMPLE_PATIENTS, SAMPLE_AGENDA };
-
-// ---------------------------------------------------------------------
-// Painel do profissional (tela "Início") — versão computador
-// ---------------------------------------------------------------------
-const NAV = ['Início', 'Pacientes', 'Nova consulta', 'Agenda', 'Calculadora', 'Receitas'];
-
-export const DashboardPreview: React.FC = () => {
-  const stats = [
-    { label: 'Pacientes', value: 4, hint: '11 consultas registradas', icon: Users },
-    { label: 'Hoje na agenda', value: 3, hint: 'compromissos', icon: Calendar },
-    { label: 'Mensagens', value: 1, hint: 'aguardando resposta', icon: MessageCircle, highlight: true },
-    { label: 'Receitas salvas', value: 12, hint: 'no seu acervo', icon: UtensilsCrossed },
-  ];
-
-  return (
-    <div className="bg-cream pb-8 text-slate-900">
-      {/* Navbar */}
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-6">
-        <Brand size="sm" />
-        <nav className="mx-auto flex items-center gap-0.5">
-          {NAV.map((n, i) => (
-            <span
-              key={n}
-              className={`relative whitespace-nowrap rounded-full px-3.5 py-2 text-[13.5px] font-medium ${
-                i === 0 ? 'bg-white text-ink shadow-sm ring-1 ring-slate-900/5' : 'text-slate-500'
-              }`}
-            >
-              {n}
-            </span>
-          ))}
-        </nav>
-        <span className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
-            AR
-          </span>
-          <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
-        </span>
-      </div>
-
-      <div className="mx-auto max-w-7xl px-6 pt-10">
-        {/* Saudação */}
-        <div className="flex items-end justify-between gap-5">
-          <div>
-            <p className="text-[14px] text-slate-500">Terça-feira, 15 de dezembro</p>
-            <h1 className="font-display mt-1 text-[42px] leading-tight text-ink">
-              Bom dia, <span className="text-brand-700">Dra. Ana Ribeiro</span>
-            </h1>
-          </div>
-          <div className="flex shrink-0 gap-2 whitespace-nowrap">
-            <span className="btn-secondary">
-              <Calculator className="h-4 w-4" /> Calculadora
-            </span>
-            <span className="btn-primary">
-              <Plus className="h-4 w-4" /> Nova consulta
-            </span>
-          </div>
-        </div>
-
-        {/* Números */}
-        <div className="mt-8 grid grid-cols-4 gap-3">
-          {stats.map((st) => (
-            <div key={st.label} className="card relative p-5 text-left">
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] text-slate-500">{st.label}</span>
-                <st.icon className={`h-4 w-4 ${st.highlight ? 'text-copper-600' : 'text-slate-300'}`} />
-              </div>
-              <div className={`tabular font-display mt-3 text-[34px] leading-none ${st.highlight ? 'text-copper-700' : 'text-ink'}`}>
-                {st.value}
-              </div>
-              <div className="mt-2 text-[12.5px] text-slate-400">{st.hint}</div>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-6 grid grid-cols-12 items-start gap-4">
-          {/* Pacientes */}
-          <div className="card col-span-8">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-5">
-              <div className="flex items-baseline gap-2">
-                <h2 className="text-[17px] font-semibold tracking-tight text-ink">Pacientes</h2>
-                <span className="tabular text-[13px] text-slate-400">4</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="relative w-56">
-                  <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <div className="field py-2 pl-9 text-[13px] text-slate-400">Buscar paciente</div>
-                </div>
-                <span className="btn-secondary px-3 py-2 text-[13px]">
-                  <ArrowUpDown className="h-3.5 w-3.5" /> Mais recentes
-                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-                </span>
-              </div>
-            </div>
-            <ul className="divide-y divide-slate-100">
-              {SAMPLE_PATIENTS.map((p) => (
-                <PatientRow key={p.code} p={p} />
-              ))}
-            </ul>
-            <div className="flex w-full items-center justify-center gap-1.5 border-t border-slate-100 py-3.5 text-[13px] font-medium text-brand-700">
-              Ver evolução de todos os pacientes <ArrowRight className="h-3.5 w-3.5" />
-            </div>
-          </div>
-
-          {/* Agenda */}
-          <div className="card col-span-4 p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[17px] font-semibold tracking-tight text-ink">Agenda</h2>
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-semibold text-slate-700">
-                <Calendar className="h-3.5 w-3.5 text-purple-600" /> 15/12/2026
-              </span>
-            </div>
-            <p className="mt-1 text-[13px] text-slate-500">Hoje · 3 compromissos</p>
-            <div className="mt-5 space-y-1">
-              {SAMPLE_AGENDA.map((a) => (
-                <AgendaRow key={a.time} a={a} />
-              ))}
-            </div>
-            <span className="btn-secondary mt-5 w-full text-[13px]">Abrir agenda</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
 
 // ---------------------------------------------------------------------
 // Portal do paciente — versão celular
