@@ -332,6 +332,7 @@ export default function App() {
           <ClinicalFormView
             existingReports={reports}
             initialPatientCode={formPatientCode}
+            canFillTestData={role === 'admin'}
             onPlanGenerated={(report) => {
               setActiveReport(report);
               handleNavigate('report-view');

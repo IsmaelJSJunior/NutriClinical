@@ -37,10 +37,14 @@ import { rememberPatientPassword } from '../lib/sessionSecrets';
 import { isValidPatientCode, MIN_PASSWORD_LENGTH } from '../lib/patientAccount';
 import { dataStore } from '../services/storage';
 import { CustomSelect } from './CustomSelect';
+import { ConfirmModal } from './ConfirmModal';
+import { createTestPhotos } from '../lib/testPhotos';
 
 interface ClinicalFormViewProps {
   existingReports: ReportRecord[];
   initialPatientCode?: string;
+  /** Mostra o botão de dados fictícios (só para o administrador). */
+  canFillTestData?: boolean;
   onPlanGenerated: (report: ReportRecord) => void;
   onBack: () => void;
 }
@@ -122,6 +126,7 @@ const ACTIVITY_OPTIONS = [
 export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
   existingReports,
   initialPatientCode,
+  canFillTestData = false,
   onPlanGenerated,
   onBack,
 }) => {
@@ -413,32 +418,24 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
     }));
   };
 
-  // 100% Random & Coherent Clinical Data Generator (Dice5)
+  // Dados fictícios e aleatórios para testes
+  const testNameRef = useRef<string | null>(null);
+  const [confirmTestData, setConfirmTestData] = useState(false);
+  // Pede confirmação antes de trocar algo digitado à mão (ou um retorno de paciente real).
+  const handleTestDataClick = () => {
+    const isTest = testNameRef.current !== null && formData.nome === testNameRef.current;
+    const hasContent = [formData.nome, formData.idade, formData.peso, formData.altura, formData.telefone, formData.restricoes, formData.sintomas].some(
+      (v) => v?.trim()
+    ) || (formData.fotos || []).length > 0;
+    if (hasContent && !isTest) setConfirmTestData(true);
+    else handleFillTestData();
+  };
+
   const handleFillTestData = () => {
-    const FEMALE_NAMES = [
-      'Mariana Duarte Silveira',
-      'Beatriz Albuquerque Lima',
-      'Camila Ferreira Santos',
-      'Juliana Paes Ferreira',
-      'Fernanda Costa Ribeiro',
-      'Larissa Manoela Souza',
-      'Gabriela Pugliesi Alves',
-      'Rafaela Santos Mendes',
-      'Amanda Meirelles Gomes',
-      'Letícia Colin Pereira',
-    ];
-    const MALE_NAMES = [
-      'Lucas Ferreira Castro',
-      'Carlos Eduardo Lima',
-      'Rodrigo Hilbert Ramos',
-      'Rafael Zulu Barbosa',
-      'Matheus Nachtergaele',
-      'Thiago Lacerda Prado',
-      'Felipe Titto Azevedo',
-      'Gabriel Medina Rocha',
-      'Bruno Gagliasso Dias',
-      'Leonardo Vieira Neves',
-    ];
+    const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
+    const FEMALE_NAMES = ['Mariana', 'Beatriz', 'Camila', 'Helena', 'Fernanda', 'Larissa', 'Gabriela', 'Rafaela', 'Amanda', 'Letícia'];
+    const MALE_NAMES = ['Lucas', 'Eduardo', 'Rodrigo', 'Rafael', 'Matheus', 'Thiago', 'Felipe', 'Daniel', 'Bruno', 'Leonardo'];
+    const SURNAMES = ['Duarte', 'Albuquerque', 'Ferreira', 'Moraes', 'Ribeiro', 'Azevedo', 'Barbosa', 'Mendes', 'Prado', 'Neves'];
 
     const COMPLAINTS = [
       'Inchaço abdominal no fim do dia, sono agitado e vontade de doce pós-almoço.',
@@ -457,31 +454,18 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       'Alergia a frutos do mar e amendoim. Não consome carne de porco.',
     ];
 
-    const OBJECTIVES = [
-      'Emagrecimento',
-      'Hipertrofia',
-      'Definição',
-      'Saúde e Longevidade',
-      'Desempenho Esportivo',
-    ];
-    const DIETS = [
-      'Restrição de Carboidratos (Low Carb)',
-      'Padrão (IA Livre)',
-      'Hipertrofia Limpa',
-      'Projeto Verão',
-      'Manejo de Endometriose & Anti-inflamatória',
-    ];
-    const EXERCISES = [
-      'Sedentário (Nenhum ou muito pouco)',
-      'Leve (1 a 2 vezes por semana)',
-      'Moderado (3 a 4 vezes por semana)',
-      'Intenso (5 a 7 vezes por semana)',
+    const INSTRUCTIONS = [
+      'Priorizar adesão, fracionamento adequado e densidade nutricional.',
+      'Preparos rápidos, de até 20 minutos, e marmitas para o almoço no trabalho.',
+      'Incluir fontes vegetais de ferro e uma ceia leve antes de dormir.',
+      'Usar alimentos regionais e de baixo custo, com opções de substituição.',
+      'Distribuir proteína em todas as refeições e reforçar o pré-treino.',
     ];
 
     const isFemale = Math.random() > 0.45;
-    const name = isFemale
-      ? FEMALE_NAMES[Math.floor(Math.random() * FEMALE_NAMES.length)]
-      : MALE_NAMES[Math.floor(Math.random() * MALE_NAMES.length)];
+    // O sobrenome "Teste" deixa claro na lista que o paciente é fictício.
+    const firstName = pick(isFemale ? FEMALE_NAMES : MALE_NAMES);
+    const name = `${firstName} ${pick(SURNAMES)} Teste`;
     const sex = isFemale ? 'F' : 'M';
     const age = String(Math.floor(20 + Math.random() * 52));
 
@@ -534,29 +518,22 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
     const dPanturrilha = (9 + Math.random() * 8).toFixed(1);
     const dBiceps = (5 + Math.random() * 7).toFixed(1);
 
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const initials = name
-      .split(' ')
-      .map((n) => n[0])
-      .slice(0, 3)
-      .join('')
-      .toUpperCase();
-    const mockCode = (initials || 'PAC') + randomSuffix.toString().slice(0, 2);
+    const mockCode = generatePatientCode(existingReports.map((r) => r.patientCode));
     const mockPass = 'Nutri' + Math.floor(100 + Math.random() * 900) + '@';
 
-    const obj = OBJECTIVES[Math.floor(Math.random() * OBJECTIVES.length)];
-    const diet = DIETS[Math.floor(Math.random() * DIETS.length)];
-    const exer = EXERCISES[Math.floor(Math.random() * EXERCISES.length)];
-    const comp = COMPLAINTS[Math.floor(Math.random() * COMPLAINTS.length)];
-    const restr = RESTRICTIONS[Math.floor(Math.random() * RESTRICTIONS.length)];
+    const obj = pick(OBJECTIVE_OPTIONS).value;
+    const diet = pick(DIET_STRATEGIES.filter((d) => isFemale || !d.includes('Endometriose')));
+    const exer = pick(ACTIVITY_OPTIONS).value;
+    const comp = pick(COMPLAINTS);
+    const restr = pick(RESTRICTIONS);
     const water = (1.8 + Math.random() * 1.5).toFixed(1);
 
     const mockData: PatientFormData = {
       nome: name,
       idade: age,
       sexo: sex,
-      telefone: `(${Math.floor(11 + Math.random() * 78)}) 9${Math.floor(1000 + Math.random() * 9000)}-${Math.floor(1000 + Math.random() * 9000)}`,
-      email: `${name.toLowerCase().split(' ')[0]}.${name.toLowerCase().split(' ')[1] || 'pac'}@email.com`,
+      telefone: `(00) 90000-${Math.floor(1000 + Math.random() * 9000)}`, // DDD 00 não existe
+      email: `${firstName.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}.teste@example.com`,
       senha: mockPass,
       peso: weightNum,
       altura: String(heightNum),
@@ -595,15 +572,18 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       agua: water,
       exercicio: exer,
       observacoes: `Paciente busca acompanhamento nutricional com foco em ${obj.toLowerCase()}.`,
-      instrucoesIA: `Priorizar adesão alimentar, fracionamento adequado de refeições e densidade nutricional.`,
+      instrucoesIA: pick(INSTRUCTIONS),
       patientCode: mockCode,
       tipoDieta: diet,
       calorias: '1800',
-      fotos: formData.fotos || [],
+      fotos: createTestPhotos(),
     };
 
     setFormData(mockData);
     setCalorieMode('ai');
+    setErrorMessage(null);
+    setShowPassword(true);
+    testNameRef.current = name;
   };
 
   const [showPassword, setShowPassword] = useState(false);
@@ -770,20 +750,34 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Botão de dados fictícios: só aparece no ambiente de testes (npm run dev) */}
-          {import.meta.env.DEV && (
+          {/* Botão de dados fictícios: só aparece para o administrador */}
+          {canFillTestData && (
           <button
             type="button"
-            onClick={handleFillTestData}
+            onClick={handleTestDataClick}
             className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 font-bold text-xs shadow-2xs transition active:scale-95 cursor-pointer group"
-            title="Preencher dados de teste 100% aleatórios"
+            title="Preencher todos os campos com dados fictícios"
           >
             <Dice5 className="w-4 h-4 text-amber-600 group-hover:rotate-12 transition-transform" />
-            <span className="hidden sm:inline">Dados de Teste</span>
+            <span className="whitespace-nowrap">Dados fictícios</span>
           </button>
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={confirmTestData}
+        title="Trocar pelos dados fictícios?"
+        message="O que já está preenchido nesta consulta será substituído. Isso não altera nada que já foi salvo."
+        confirmText="Trocar"
+        isDestructive={false}
+        icon="warning"
+        onConfirm={() => {
+          handleFillTestData();
+          setConfirmTestData(false);
+        }}
+        onClose={() => setConfirmTestData(false)}
+      />
 
       {/* Existing Patient Matched Banner */}
       {matchingPatient && matchingPatient.patientCode !== formData.patientCode && (
@@ -953,7 +947,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 2. Antropometria & Circunferências Bilaterais
               </h2>
             </div>
-            <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+            <span className="hidden sm:inline-block text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
               Medidas em Centímetros (cm)
             </span>
           </div>
@@ -1510,7 +1504,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemovePhoto(photo.id)}
-                      className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-rose-600/90 hover:bg-rose-700 text-white flex items-center justify-center transition sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 cursor-pointer shadow-xs"
+                      className="absolute top-1.5 right-1.5 w-8 h-8 sm:w-6 sm:h-6 rounded-lg bg-rose-600/90 hover:bg-rose-700 text-white flex items-center justify-center transition sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 cursor-pointer shadow-xs"
                       title="Excluir foto"
                     >
                       <Trash2 className="w-3 h-3" />
