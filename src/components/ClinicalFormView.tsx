@@ -419,6 +419,8 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
   };
 
   // Dados fictícios e aleatórios para testes
+  // Último código sugerido a partir do nome (enquanto o profissional não digitar outro)
+  const autoCodeRef = useRef('');
   const testNameRef = useRef<string | null>(null);
   const [confirmTestData, setConfirmTestData] = useState(false);
   // Pede confirmação antes de trocar algo digitado à mão (ou um retorno de paciente real).
@@ -518,7 +520,8 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
     const dPanturrilha = (9 + Math.random() * 8).toFixed(1);
     const dBiceps = (5 + Math.random() * 7).toFixed(1);
 
-    const mockCode = generatePatientCode(existingReports.map((r) => r.patientCode));
+    const mockCode = generatePatientCode(name, existingReports.map((r) => r.patientCode));
+    autoCodeRef.current = mockCode;
     const mockPass = 'Nutri' + Math.floor(100 + Math.random() * 900) + '@';
 
     const obj = pick(OBJECTIVE_OPTIONS).value;
@@ -576,7 +579,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       patientCode: mockCode,
       tipoDieta: diet,
       calorias: '1800',
-      fotos: createTestPhotos(),
+      fotos: createTestPhotos(isFemale),
     };
 
     setFormData(mockData);
@@ -636,6 +639,15 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
+    if (name === 'nome') {
+      // O código acompanha o nome, a menos que já tenha sido escolhido à mão ou seja de um retorno
+      const previous = autoCodeRef.current;
+      const suggestion = generatePatientCode(value, existingReports.map((r) => r.patientCode));
+      const follow = !formData.patientCode || formData.patientCode === previous;
+      if (follow) autoCodeRef.current = suggestion;
+      setFormData((prev) => ({ ...prev, nome: value, ...(follow ? { patientCode: suggestion } : {}) }));
+      return;
+    }
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -663,7 +675,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
     }
     const typedCode = formData.patientCode.trim().toUpperCase();
     if (!isValidPatientCode(typedCode)) {
-      setErrorMessage('O Código Localizador deve ter de 3 a 20 letras ou números (sem espaços).');
+      setErrorMessage('O código do paciente deve ter de 3 a 20 letras ou números (sem espaços).');
       return;
     }
     const isExistingPatient = existingReports.some((r) => r.patientCode.toUpperCase() === typedCode);
@@ -681,27 +693,30 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
     setErrorMessage(null);
 
     // Assign or preserve patient code
-    let pCode = formData.patientCode.trim().toUpperCase();
-    if (!pCode) {
-      const existingCodes = existingReports.map((r) => r.patientCode);
-      pCode = generatePatientCode(existingCodes);
-    }
-
-    const payload: PatientFormData = {
-      ...formData,
-      patientCode: pCode,
-      senha: undefined, // a senha vai só para o servidor de login, nunca para o prontuário
-      densidadeCorporal: skinfoldMetrics.dc || formData.densidadeCorporal || '',
-      percentualGordura: skinfoldMetrics.gc || formData.percentualGordura || '',
-      classificacaoGordura: skinfoldMetrics.classificacao || formData.classificacaoGordura || '',
-    };
+    let pCode = typedCode;
 
     try {
       if (newPassword) {
         setLoadingStep('Criando o acesso do paciente ao portal...');
-        await setPatientAccess(pCode, newPassword);
+        const isSuggestion = !isExistingPatient && typedCode === autoCodeRef.current;
+        const access = await setPatientAccess(pCode, newPassword, isSuggestion);
+        if (access.code && access.code !== pCode) {
+          pCode = access.code;
+          setFormData((p) => ({ ...p, patientCode: access.code! }));
+        }
+        // Já foi criado: se a IA falhar e o profissional tentar de novo, mantém este mesmo código
+        autoCodeRef.current = '';
         rememberPatientPassword(pCode, newPassword);
       }
+
+      const payload: PatientFormData = {
+        ...formData,
+        patientCode: pCode,
+        senha: undefined, // a senha vai só para o servidor de login, nunca para o prontuário
+        densidadeCorporal: skinfoldMetrics.dc || formData.densidadeCorporal || '',
+        percentualGordura: skinfoldMetrics.gc || formData.percentualGordura || '',
+        classificacaoGordura: skinfoldMetrics.classificacao || formData.classificacaoGordura || '',
+      };
 
       setLoadingStep('Analisando perfil metabólico e queixas clínicas...');
       await new Promise((r) => setTimeout(r, 400));
@@ -783,7 +798,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       {matchingPatient && matchingPatient.patientCode !== formData.patientCode && (
         <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 animate-in fade-in">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-sky-200 text-sky-800 flex items-center justify-center font-semibold text-xs shrink-0">
+            <div className="h-8 max-w-[45%] truncate px-2.5 leading-8 sm:max-w-none rounded-xl bg-sky-200 text-sky-800 flex items-center justify-center font-semibold text-xs shrink-0">
               {matchingPatient.patientCode}
             </div>
             <div>
@@ -878,7 +893,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Código Localizador <span className="text-rose-500">*</span>
+                Código <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
@@ -886,7 +901,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 required
                 value={formData.patientCode}
                 onChange={(e) => setFormData((p) => ({ ...p, patientCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
-                placeholder="Ex: CAR123"
+                placeholder="Criado pelo nome"
                 maxLength={20}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold uppercase tracking-wider text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
               />

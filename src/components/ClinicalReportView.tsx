@@ -41,6 +41,10 @@ interface ClinicalReportViewProps {
   onUpdateReport?: (updated: ReportRecord) => void;
 }
 
+/** Mesmo tamanho para todos os botões do topo do prontuário. */
+const ACTION_BUTTON =
+  'flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2 text-[13px] font-bold transition cursor-pointer active:scale-95';
+
 export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({
   report,
   onBack,
@@ -211,7 +215,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-3">
       {/* Top Action Bar - Standardized Design System */}
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden pb-2">
+      <div className="flex flex-col gap-3 print:hidden pb-2 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex items-center gap-2.5 sm:gap-3">
           <div className="hidden">
             <FileCheck className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -220,7 +224,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
             <h1 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">Prontuário</h1>
             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
               <span className="text-[12px] sm:text-xs text-slate-600 font-bold">{formData.nome}</span>
-              <span className="text-slate-300">•</span>
+              <span className="hidden text-slate-300 sm:inline">•</span>
               <span className="inline-flex items-center gap-1.5 flex-wrap bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-lg text-[11px] sm:text-[12px] font-mono font-bold text-slate-700">
                 <span>Código: <strong className="text-sky-700 font-semibold">{report.patientCode}</strong></span>
                 <span className="text-slate-300">|</span>
@@ -239,26 +243,28 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
                   {copiedCredentials ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
               </span>
-              <PatientPasswordButton patientCode={report.patientCode} />
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Celular: 2 colunas x 2 linhas. Telas maiores: 4 botões iguais em uma linha. */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:w-[640px] xl:shrink-0">
+          <PatientPasswordButton patientCode={report.patientCode} className={ACTION_BUTTON} />
+
           {onNavigateToChat && (
             <button
               onClick={() => onNavigateToChat(report.patientCode)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 font-bold text-xs hover:bg-sky-100 transition cursor-pointer active:scale-95"
+              className={`${ACTION_BUTTON} bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100`}
               title="Abrir chat direto com este paciente"
             >
               <MessageCircle className="w-3.5 h-3.5" />
-              <span>Chat com Paciente</span>
+              <span>Abrir chat</span>
             </button>
           )}
 
           <button
             onClick={handleCopyFullWhatsApp}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-bold text-xs transition shadow-2xs cursor-pointer active:scale-95 ${
+            className={`${ACTION_BUTTON} border-transparent ${
               copiedAll
                 ? 'bg-emerald-700 text-white'
                 : 'bg-emerald-600 hover:bg-emerald-700 text-white'
@@ -266,15 +272,15 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
             title="Copiar texto formatado para o WhatsApp"
           >
             {copiedAll ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedAll ? 'Copiado!' : 'Copiar tudo (WhatsApp)'}</span>
+            <span>{copiedAll ? 'Copiado!' : 'Copiar tudo'}</span>
           </button>
 
           <button
             onClick={handleExportPDF}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition shadow-xs cursor-pointer active:scale-95"
+            className={`${ACTION_BUTTON} border-transparent bg-slate-800 hover:bg-slate-900 text-white`}
             title="Gerar e imprimir Prontuário Clínico Oficial em PDF (Padrão A4)"
           >
-            <Printer className="w-4 h-4 text-emerald-400" />
+            <Printer className="w-3.5 h-3.5 text-emerald-400" />
             <span>Imprimir / PDF</span>
           </button>
         </div>

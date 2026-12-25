@@ -198,10 +198,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <h3 className="font-semibold text-slate-900 text-[13px] sm:text-sm break-words">{senderRole === 'nutri' ? patientName : professionalName('Seu profissional')}</h3>
               {senderRole === 'nutri' && (
-              <span className="text-[12px] sm:text-[11px] font-mono font-bold bg-slate-100 px-1.5 py-0.2 rounded text-slate-600 shrink-0">
+              <span className="text-[12px] sm:text-[11px] font-mono font-bold bg-slate-100 px-1.5 py-0.2 rounded text-slate-600">
                 {patientCode}
               </span>
               )}
@@ -559,8 +559,8 @@ export const ChatHubView: React.FC<{
                       {p.name.charAt(0)}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h4 className="font-semibold text-slate-900 text-sm truncate">{p.name}</h4>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <h4 className="max-w-full font-semibold text-slate-900 text-sm truncate">{p.name}</h4>
                         <span className="text-[11px] font-mono font-bold bg-slate-200 px-1.5 py-0.2 rounded text-slate-700 shrink-0">
                           {p.code}
                         </span>

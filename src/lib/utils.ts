@@ -94,23 +94,32 @@ export function formatDateBR(value: string): string {
   return isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR');
 }
 
-export function generatePatientCode(existingCodes: string[]): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  let result = '';
-  let isUnique = false;
-  let attempts = 0;
+const NAME_PARTICLES = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E']);
+const NAME_SUFFIXES = new Set(['JUNIOR', 'JR', 'FILHO', 'NETO', 'SOBRINHO']);
 
-  while (!isUnique && attempts < 100) {
-    result = '';
-    for (let i = 0; i < 6; i++) {
-      result += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    if (!existingCodes.includes(result)) {
-      isUnique = true;
-    }
-    attempts++;
-  }
-  return result || `P${Date.now().toString().slice(-3)}`;
+/**
+ * Código fácil de lembrar: primeiro nome + último sobrenome ("Camila Duarte Lima" -> CAMILALIMA).
+ * Se já existir, ganha um número no final (CAMILALIMA2). Devolve '' enquanto o nome for curto demais.
+ */
+export function generatePatientCode(name: string, existingCodes: string[]): string {
+  const words = (name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^A-Z0-9]/g, ''))
+    .filter((w) => w && !NAME_PARTICLES.has(w));
+  const [first = '', ...rest] = words;
+  const surnames = rest.filter((w) => !NAME_SUFFIXES.has(w));
+  const full = first + (surnames[surnames.length - 1] || '');
+  // Nome comprido demais para decorar: fica só o primeiro nome
+  const base = full.length <= 15 ? full : first.slice(0, 15);
+  if (base.length < 3) return '';
+
+  const taken = new Set(existingCodes.map((c) => c.toUpperCase()));
+  let code = base;
+  for (let n = 2; taken.has(code); n++) code = `${base}${n}`;
+  return code;
 }
 
 export function copyToClipboard(text: string): Promise<boolean> {

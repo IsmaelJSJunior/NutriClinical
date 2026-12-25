@@ -135,21 +135,15 @@ _NutriClinical • ${professionalName()}_`;
       >
         {/* Header Bar - Fixed and Sticky at Top */}
         <div className="p-4 sm:p-5 bg-slate-900 text-white flex items-center justify-between shrink-0 sticky top-0 z-20 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden bg-white p-0.5 shrink-0 shadow-xs">
+          <div className="flex min-w-0 flex-1 items-center gap-3 pr-3">
+            <div className="hidden w-10 h-10 rounded-full overflow-hidden bg-white p-0.5 shrink-0 shadow-xs sm:block">
               <img src="/brand/logo-256.webp" alt="NutriClinical Logo" className="w-full h-full object-contain" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-semibold text-white truncate max-w-[180px] sm:max-w-xs">
-                  Ficha Clínica • {formData.nome}
-                </h3>
-                <span className="text-[11px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded flex items-center gap-1.5">
-                  <span>{report.patientCode}</span>
-                </span>
-              </div>
-              <p className="text-[12px] text-slate-400 font-medium">
-                Consulta emitida em {new Date(report.date).toLocaleDateString('pt-BR')}
+            <div className="min-w-0">
+              <h3 className="truncate text-[15px] sm:text-base font-semibold text-white">{formData.nome}</h3>
+              <p className="truncate text-[12px] text-slate-400 font-medium">
+                <span className="font-mono font-bold text-emerald-300">{report.patientCode}</span> ·{' '}
+                {new Date(report.date).toLocaleDateString('pt-BR')}
               </p>
             </div>
           </div>

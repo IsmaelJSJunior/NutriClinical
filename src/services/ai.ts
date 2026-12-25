@@ -136,13 +136,21 @@ export async function getRecipeQuota(): Promise<{ limit: number | null; used: nu
 }
 
 /** Cria ou atualiza a conta de acesso do paciente (senha) — só o profissional pode. */
-export async function setPatientAccess(patientCode: string, password: string): Promise<{ created: boolean }> {
+/**
+ * autoCode = o código foi sugerido pelo app: se já estiver em uso na plataforma, o servidor
+ * escolhe o próximo livre e devolve em `code`.
+ */
+export async function setPatientAccess(
+  patientCode: string,
+  password: string,
+  autoCode = false
+): Promise<{ created: boolean; code?: string }> {
   return fetchWithRetry(
     '/api/patients/account',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ patientCode, password }),
+      body: JSON.stringify({ patientCode, password, autoCode }),
     },
     1
   );

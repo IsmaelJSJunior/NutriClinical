@@ -54,6 +54,10 @@ const SORT_OPTIONS: SelectOption[] = [
   { value: 'registration', label: 'Data de Cadastro' },
 ];
 
+/** Mesmo tamanho para todos os botões de ação do paciente. */
+const ACTION_BUTTON =
+  'flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2 text-[13px] font-bold transition cursor-pointer active:scale-95';
+
 export const PatientsListView: React.FC<PatientsListViewProps> = ({
   reports,
   messages = [],
@@ -479,7 +483,7 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
                 {isExpanded && (
                   <div className="p-4 sm:p-6 border-t border-sky-100/90 bg-slate-50/50 space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
                     {/* Top Credentials & Direct Actions Bar */}
-                    <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
                       <div className="flex items-center gap-2 flex-wrap">
                         {/* Credential Tag with Copy */}
                         <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200/80 px-3 py-1.5 rounded-xl text-xs font-mono">
@@ -499,38 +503,38 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
                             )}
                           </button>
                         </div>
-                        <PatientPasswordButton patientCode={p.code} />
                       </div>
 
                       {/* Direct Buttons */}
-                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:w-[620px] xl:shrink-0">
+                        <PatientPasswordButton patientCode={p.code} className={ACTION_BUTTON} />
                         {onOpenChat && (
                           <button
                             type="button"
                             onClick={() => onOpenChat(p.code, p.name)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/90 font-bold text-xs shadow-2xs transition active:scale-95 cursor-pointer"
+                            className={`${ACTION_BUTTON} bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200/90`}
                           >
                             <MessageSquare className="w-3.5 h-3.5 text-sky-600" />
-                            <span>Chat</span>
+                            <span>Abrir chat</span>
                           </button>
                         )}
 
                         <button
                           type="button"
                           onClick={() => onSelectReport(activeReport)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs shadow-2xs transition active:scale-95 cursor-pointer"
+                          className={`${ACTION_BUTTON} border-transparent bg-slate-100 hover:bg-slate-200 text-slate-800`}
                         >
                           <FileText className="w-3.5 h-3.5" />
-                          <span>Ver Prontuário Completo</span>
+                          <span>Prontuário</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => onNewConsultationForPatient(p.code)}
-                          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs hover:shadow-sm transition active:scale-95 cursor-pointer"
+                          className={`${ACTION_BUTTON} border-transparent bg-emerald-600 hover:bg-emerald-700 text-white`}
                         >
                           <FilePlus className="w-3.5 h-3.5" />
-                          <span>Nova Consulta</span>
+                          <span>Nova consulta</span>
                         </button>
                       </div>
                     </div>

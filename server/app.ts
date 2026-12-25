@@ -759,7 +759,7 @@ app.post(
   requireNutri,
   rateLimit(60, 10 * 60 * 1000),
   async (req, res) => {
-    const code = normalizePatientCode(str(req.body?.patientCode, 40));
+    let code = normalizePatientCode(str(req.body?.patientCode, 40));
     const password = typeof req.body?.password === "string" ? req.body.password : "";
 
     if (!isValidPatientCode(code)) {
@@ -770,6 +770,11 @@ app.post(
     }
 
     try {
+      if (req.body?.autoCode === true) {
+        const free = await findFreePatientCode(code);
+        if (!free) return res.status(409).json({ error: "Este código já está em uso. Digite outro código para o paciente." });
+        code = free;
+      }
       const email = patientEmailFromCode(code);
       const requester = (req as any).user as AuthedUser;
       const { data: profile } = await supabaseAdmin!
@@ -796,7 +801,7 @@ app.post(
       if (userId) {
         const { error } = await supabaseAdmin!.auth.admin.updateUserById(userId, { password });
         if (error) throw error;
-        return res.json({ ok: true, created: false });
+        return res.json({ ok: true, created: false, code });
       }
 
       const { data: created, error: createError } = await supabaseAdmin!.auth.admin.createUser({
@@ -820,7 +825,7 @@ app.post(
         .upsert({ id: userId, role: "patient", patient_code: code, nutri_id: requester.id, active: true });
       if (profileError) throw profileError;
 
-      return res.json({ ok: true, created: true });
+      return res.json({ ok: true, created: true, code });
     } catch (e: any) {
       console.error("[patients/account] Erro:", e?.message || e);
       return res.status(500).json({ error: "Não foi possível criar/atualizar o acesso do paciente." });
@@ -842,6 +847,24 @@ function cleanProfessionalInput(body: any) {
     council: str(body?.council, 40).trim(),
     phone: str(body?.phone, 30).trim(),
   };
+}
+
+/** Primeiro código livre a partir do sugerido: CAMILALIMA, CAMILALIMA2, CAMILALIMA3... */
+async function findFreePatientCode(code: string): Promise<string | null> {
+  const base = code.replace(/\d+$/, "").slice(0, 17) || code.slice(0, 17);
+  const start = code.startsWith(base) ? Number(code.slice(base.length)) || 1 : 1;
+  const candidates = [code, ...Array.from({ length: 200 }, (_, i) => `${base}${start + i + 1}`)];
+  const [profiles, patients] = await Promise.all([
+    supabaseAdmin!.from("profiles").select("patient_code").in("patient_code", candidates),
+    supabaseAdmin!.from("patients").select("code").in("code", candidates),
+  ]);
+  if (profiles.error) throw profiles.error;
+  if (patients.error) throw patients.error;
+  const taken = new Set([
+    ...(profiles.data || []).map((p: any) => p.patient_code),
+    ...(patients.data || []).map((p: any) => p.code),
+  ]);
+  return candidates.find((c) => !taken.has(c)) || null;
 }
 
 function isValidEmail(email: string): boolean {

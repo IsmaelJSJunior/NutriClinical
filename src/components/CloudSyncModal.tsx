@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { lockScroll } from '../lib/scrollLock';
 import {
   Cloud,
   CloudOff,
@@ -120,8 +121,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock = lockScroll();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -132,7 +132,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.body.style.overflow = originalOverflow;
+      unlock();
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);

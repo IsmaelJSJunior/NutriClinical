@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
-import { KeyRound, Loader2, X, Check } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { KeyRound, Loader2 } from 'lucide-react';
 import { setPatientAccess } from '../services/ai';
 import { rememberPatientPassword } from '../lib/sessionSecrets';
 import { MIN_PASSWORD_LENGTH } from '../lib/patientAccount';
+import { Modal, FormError } from './ui/Modal';
 
 interface PatientPasswordButtonProps {
   patientCode: string;
+  /** Formato do botão (tamanho e alinhamento), para combinar com os botões ao lado. */
   className?: string;
 }
 
@@ -17,89 +19,98 @@ export const PatientPasswordButton: React.FC<PatientPasswordButtonProps> = ({ pa
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
-  const handleSave = async () => {
-    if (password.trim().length < MIN_PASSWORD_LENGTH) {
-      setMessage({ ok: false, text: `Mínimo de ${MIN_PASSWORD_LENGTH} caracteres.` });
+  const close = useCallback(() => setOpen(false), []);
+
+  const handleOpen = () => {
+    setPassword('');
+    setError(null);
+    setSaved(false);
+    setOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (saving) return;
+    const value = password.trim();
+    if (value.length < MIN_PASSWORD_LENGTH) {
+      setError(`A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
       return;
     }
     setSaving(true);
-    setMessage(null);
+    setError(null);
     try {
-      await setPatientAccess(patientCode, password.trim());
-      rememberPatientPassword(patientCode, password.trim());
-      setMessage({ ok: true, text: 'Senha atualizada! Copie e envie ao paciente.' });
-      setPassword('');
-      setTimeout(() => {
-        setOpen(false);
-        setMessage(null);
-      }, 1800);
-    } catch (e: any) {
-      setMessage({ ok: false, text: e?.message || 'Não foi possível alterar a senha.' });
+      await setPatientAccess(patientCode, value);
+      rememberPatientPassword(patientCode, value);
+      setSaved(true);
+    } catch (err: any) {
+      setError(err?.message || 'Não foi possível alterar a senha.');
     } finally {
       setSaving(false);
     }
   };
 
-  if (!open) {
-    return (
+  return (
+    <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 transition cursor-pointer active:scale-95 ${className}`}
+        onClick={handleOpen}
+        className={`border-indigo-100 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 ${className}`}
         title="Definir uma nova senha de acesso para o paciente"
       >
-        <KeyRound className="w-3 h-3" />
-        Nova senha
+        <KeyRound className="h-3.5 w-3.5" />
+        <span>Nova senha</span>
       </button>
-    );
-  }
 
-  return (
-    <div className={`inline-flex flex-col gap-1 ${className}`}>
-      <div className="inline-flex items-center gap-1">
-        <input
-          type="text"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder={`Nova senha (mín. ${MIN_PASSWORD_LENGTH})`}
-          className="px-2 py-1 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 w-40"
-          autoFocus
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              void handleSave();
-            }
-          }}
-        />
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="p-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
-          title="Salvar nova senha"
-        >
-          {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(false);
-            setMessage(null);
-            setPassword('');
-          }}
-          className="p-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
-          title="Cancelar"
-        >
-          <X className="w-3 h-3" />
-        </button>
-      </div>
-      {message && (
-        <span className={`text-[12px] font-semibold ${message.ok ? 'text-emerald-700' : 'text-rose-600'}`}>
-          {message.text}
-        </span>
-      )}
-    </div>
+      <Modal
+        open={open}
+        onClose={close}
+        dismissible={!saving}
+        title={saved ? 'Senha atualizada' : 'Nova senha do paciente'}
+        description={
+          saved
+            ? 'A senha antiga não funciona mais. Envie a nova ao paciente.'
+            : 'Ela substitui a senha atual assim que você salvar.'
+        }
+      >
+        {saved ? (
+          <>
+            <div className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200/80">
+              <p>Código: <strong className="text-slate-900">{patientCode}</strong></p>
+              <p className="mt-1">Senha: <strong className="break-all text-slate-900">{password.trim()}</strong></p>
+            </div>
+            <button type="button" className="btn-primary mt-6 w-full" onClick={close}>
+              Concluir
+            </button>
+          </>
+        ) : (
+          <form onSubmit={handleSave} noValidate>
+            <FormError>{error}</FormError>
+            <label className="label" htmlFor={`new-pass-${patientCode}`}>Nova senha</label>
+            <input
+              id={`new-pass-${patientCode}`}
+              type="text"
+              autoComplete="off"
+              className="field"
+              placeholder={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres`}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <div className="mt-6 flex gap-3">
+              <button type="button" className="btn-secondary flex-1" onClick={close} disabled={saving}>
+                Cancelar
+              </button>
+              <button type="submit" className="btn-primary flex-1" disabled={saving}>
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                Salvar
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </>
   );
 };

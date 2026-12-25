@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
+import { lockScroll } from '../../lib/scrollLock';
 
 interface ModalProps {
   open: boolean;
@@ -43,19 +44,17 @@ export const Modal: React.FC<ModalProps> = ({
       if (e.key === 'Escape' && dismissible) onClose();
     };
     window.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    // Leva o foco para dentro da janela (acessibilidade)
-    const t = setTimeout(() => {
-      const first = panelRef.current?.querySelector<HTMLElement>('input, select, textarea, button[data-autofocus]');
-      first?.focus();
-    }, 60);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
-      clearTimeout(t);
-    };
+    return () => window.removeEventListener('keydown', onKey);
   }, [open, dismissible, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const unlock = lockScroll();
+    // O foco vai para a janela, não para o primeiro campo: assim o teclado do
+    // celular não abre sozinho no meio da animação, e o Tab já começa daqui.
+    panelRef.current?.focus({ preventScroll: true });
+    return unlock;
+  }, [open]);
 
   // Direto no <body>: fica acima da barra do topo e da barra de baixo do celular
   return createPortal(
@@ -76,9 +75,10 @@ export const Modal: React.FC<ModalProps> = ({
           <motion.div
             ref={panelRef}
             role="dialog"
+            tabIndex={-1}
             aria-modal="true"
             aria-labelledby={title ? titleId : undefined}
-            className={`relative w-full ${SIZES[size]} max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl ring-1 ring-slate-900/5`}
+            className={`relative w-full ${SIZES[size]} max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl ring-1 ring-slate-900/5 outline-none focus:outline-none focus-visible:outline-none`}
             initial={{ opacity: 0, y: 24, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.98 }}
