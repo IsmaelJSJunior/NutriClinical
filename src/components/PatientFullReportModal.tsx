@@ -20,6 +20,7 @@ import {
 import { ReportRecord } from '../types';
 import { displayHeightCm, copyToClipboard, calculateIMC, formatDateBR } from '../lib/utils';
 import { BlockCopyButton } from './BlockCopyButton';
+import { forPatient } from '../lib/patientText';
 import { exportClinicalReportPDF } from '../services/pdfExport';
 import { professionalName, professionalSignature } from '../services/auth';
 import { passwordLabel } from '../lib/sessionSecrets';
@@ -96,19 +97,19 @@ export const PatientFullReportModal: React.FC<PatientFullReportModalProps> = ({
 
 ═════════════════════════════
 🥗 *PLANO ALIMENTAR:*
-${mealPlanText}
+${forPatient(mealPlanText)}
 
 ═════════════════════════════
 💪 *TREINO & ATIVIDADE:*
-${trainingText}
+${forPatient(trainingText)}
 
 ═════════════════════════════
 💊 *SUPLEMENTAÇÃO:*
-${supplementsText}
+${forPatient(supplementsText)}
 
 ═════════════════════════════
 🔬 *CARÊNCIAS & SINTOMAS:*
-${deficienciasText}
+${forPatient(deficienciasText)}
 
 ═════════════════════════════
 _NutriClinical • ${professionalName()}_`;

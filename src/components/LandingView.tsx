@@ -248,8 +248,8 @@ const FEATURES = [
   },
   {
     icon: Utensils,
-    title: 'Plano alimentar com apoio de IA',
-    text: 'Um ponto de partida personalizado a partir da ficha do paciente. Você revisa, ajusta e decide o que vai para ele.',
+    title: 'Plano alimentar personalizado',
+    text: 'Montado a partir da ficha do paciente. Você revisa, ajusta e decide o que vai para ele.',
     visual: 'ai',
   },
   {
@@ -319,10 +319,6 @@ const FAQ = [
   {
     q: 'Um profissional consegue ver os pacientes de outro?',
     a: 'Não. Cada profissional enxerga apenas os próprios pacientes. Essa separação é feita dentro do banco de dados, com regras de acesso por usuário, e não apenas escondendo informações na tela.',
-  },
-  {
-    q: 'A inteligência artificial substitui a minha conduta?',
-    a: 'Não. A IA gera uma sugestão de plano a partir da ficha, como ponto de partida. Você revisa, edita e decide o que entregar. Quando a IA está indisponível, o sistema avisa claramente que o conteúdo é um modelo genérico.',
   },
   {
     q: 'As fórmulas usadas nos cálculos são exibidas?',
@@ -438,7 +434,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
               transition={{ duration: 0.9, delay: 0.42, ease: EASE }}
               className="mx-auto mt-3 max-w-[38rem] text-[16px] leading-relaxed sm:text-[17px] text-slate-600"
             >
-              Prontuário, avaliação física, cálculos clínicos, plano alimentar com apoio de IA, agenda e um portal para o
+              Prontuário, avaliação física, cálculos clínicos, plano alimentar, agenda e um portal para o
               paciente acompanhar tudo.
             </motion.p>
 

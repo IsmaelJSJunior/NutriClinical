@@ -25,6 +25,8 @@ import {
   Lightbulb,
 } from 'lucide-react';
 import { ReportRecord, AiNutritionPlan } from '../types';
+import { forPatient } from '../lib/patientText';
+import { MeasurementsEditor } from './MeasurementsEditor';
 import { BlockCopyButton } from './BlockCopyButton';
 import { displayHeightCm, copyToClipboard, calculateIMC, parseNum } from '../lib/utils';
 import { requestRefinePlanAI } from '../services/ai';
@@ -173,19 +175,19 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({
 
 ═════════════════════════════
 🥗 *PLANO ALIMENTAR:*
-${mealPlanText}
+${forPatient(mealPlanText)}
 
 ═════════════════════════════
 💪 *TREINO RECOMENDADO:*
-${trainingText}
+${forPatient(trainingText)}
 
 ═════════════════════════════
 💊 *SUPLEMENTAÇÃO ESTRATÉGICA:*
-${supplementsText}
+${forPatient(supplementsText)}
 
 ═════════════════════════════
 🔬 *RASTREAMENTO & CARÊNCIAS NUTRICIONAIS:*
-${deficienciasText}
+${forPatient(deficienciasText)}
 
 ═════════════════════════════
 _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
@@ -423,15 +425,13 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
           </div>
 
           {/* Sub-bloco A: Circunferências Bilaterais Detalhadas */}
-          <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-1.5 border-b border-slate-100">
-              <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                <Ruler className="w-3.5 h-3.5 text-emerald-600" />
-                Circunferências Corporais Bilaterais (cm)
-              </span>
-              <span className="text-[11px] text-slate-400 font-medium">Membros D vs. E</span>
-            </div>
-
+          <MeasurementsEditor
+            kind="circumferences"
+            report={report}
+            onSaved={(updated) => onUpdateReport?.(updated)}
+            icon={<Ruler className="w-3.5 h-3.5 shrink-0 text-emerald-600" />}
+            title="Circunferências Corporais Bilaterais (cm)"
+          >
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5 text-xs">
               <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
                 <span className="text-[11px] font-bold text-slate-500 block leading-tight">Braço Direito (Rel / Cont)</span>
@@ -496,22 +496,23 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
                 </span>
               </div>
             </div>
-          </div>
+          </MeasurementsEditor>
 
           {/* Sub-bloco B: Pregas Cutâneas (Protocolo de 9 Dobras em mm) */}
-          <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-1.5 border-b border-slate-100">
-              <span className="text-xs font-semibold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                <Percent className="w-3.5 h-3.5 text-teal-600" />
-                Pregas Cutâneas (Protocolo de 9 Dobras em mm)
-              </span>
-              {somaDobras > 0 && (
+          <MeasurementsEditor
+            kind="skinfolds"
+            report={report}
+            onSaved={(updated) => onUpdateReport?.(updated)}
+            icon={<Percent className="w-3.5 h-3.5 shrink-0 text-teal-600" />}
+            title="Pregas Cutâneas (Protocolo de 9 Dobras em mm)"
+            aside={
+              somaDobras > 0 && (
                 <span className="text-[12px] font-mono font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
                   Soma Total: {somaDobras.toFixed(1)} mm
                 </span>
-              )}
-            </div>
-
+              )
+            }
+          >
             <div className="grid grid-cols-2 min-[480px]:grid-cols-3 sm:grid-cols-5 xl:grid-cols-9 gap-2 text-center text-xs">
               <div className="p-1.5 rounded-lg bg-slate-50 border border-slate-100">
                 <span className="text-[12px] font-bold text-slate-500 block leading-tight">1. Tríceps</span>
@@ -550,7 +551,7 @@ _NutriClinical • ${professionalName()} (${professionalSignature()})_`;
                 <span className="font-semibold text-slate-800">{formData.dobraBiceps || '--'} mm</span>
               </div>
             </div>
-          </div>
+          </MeasurementsEditor>
 
           {/* Sub-bloco C: Galeria de Fotos Evolutivas (se houver) */}
           {(formData.fotos || []).length > 0 && (

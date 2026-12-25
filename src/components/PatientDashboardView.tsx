@@ -37,6 +37,7 @@ import { calculateIMC, copyToClipboard, compressImageForUpload, localDateISO, fo
 import { ChatView } from './ChatView';
 import { SmartKitchenView } from './SmartKitchenView';
 import { WaterIntakePanel } from './WaterIntakePanel';
+import { forPatient } from '../lib/patientText';
 import { exportClinicalReportPDF } from '../services/pdfExport';
 import { dataStore } from '../services/storage';
 import { ConfirmModal } from './ConfirmModal';
@@ -471,7 +472,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab('kitchen')}
-          title="Cozinha Inteligente"
+          title="Receitas"
           className={`flex-1 py-1.5 sm:py-2 px-1 sm:px-2 rounded-xl sm:rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer select-none border min-w-0 ${
             activeTab === 'kitchen'
               ? 'bg-orange-50/90 border-orange-300 text-orange-900 shadow-2xs'
@@ -547,12 +548,12 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                   </h3>
                   <BlockCopyButton
                     title="Meu Plano Alimentar"
-                    content={activeReport.aiData?.mealPlan || activeReport.aiMealPlan || ''}
+                    content={forPatient(activeReport.aiData?.mealPlan || activeReport.aiMealPlan)}
                   />
                 </div>
 
                 <div className="p-4 rounded-2xl bg-emerald-50/40 border border-emerald-100 text-slate-800 text-[15px] whitespace-pre-wrap break-words leading-relaxed">
-                  {activeReport.aiData?.mealPlan || activeReport.aiMealPlan || 'Plano em elaboração.'}
+                  {forPatient(activeReport.aiData?.mealPlan || activeReport.aiMealPlan) || 'Plano em elaboração.'}
                 </div>
               </div>
 
@@ -564,10 +565,10 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                       <Dumbbell className="w-4 h-4 text-sky-600" />
                       Treino e atividade física
                     </h3>
-                    <BlockCopyButton title="Meu Treino" content={activeReport.aiData.training} />
+                    <BlockCopyButton title="Meu Treino" content={forPatient(activeReport.aiData.training)} />
                   </div>
                   <div className="p-4 rounded-2xl bg-sky-50/40 border border-sky-100 text-slate-800 text-[15px] whitespace-pre-wrap break-words leading-relaxed">
-                    {activeReport.aiData.training}
+                    {forPatient(activeReport.aiData.training)}
                   </div>
                 </div>
               )}
@@ -580,10 +581,10 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
                       <Pill className="w-4 h-4 text-purple-600" />
                       Suplementação
                     </h3>
-                    <BlockCopyButton title="Minha Suplementação" content={activeReport.aiData.supplements} />
+                    <BlockCopyButton title="Minha Suplementação" content={forPatient(activeReport.aiData.supplements)} />
                   </div>
                   <div className="p-4 rounded-2xl bg-purple-50/40 border border-purple-100 text-slate-800 text-[15px] whitespace-pre-wrap break-words leading-relaxed">
-                    {activeReport.aiData.supplements}
+                    {forPatient(activeReport.aiData.supplements)}
                   </div>
                 </div>
               )}

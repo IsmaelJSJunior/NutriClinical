@@ -582,7 +582,7 @@ app.post("/api/ai/recipes", async (req, res) => {
   const useFallback = () => {
     const recipes = generateFallbackRecipes(recipeQuery, 2).filter(isSafe).slice(0, count);
     if (!recipes.length) {
-      return res.status(503).json({ error: "A IA está indisponível agora. Tente novamente em alguns instantes.", remaining });
+      return res.status(503).json({ error: "Não foi possível criar as receitas agora. Tente novamente em alguns instantes.", remaining });
     }
     return res.json({ recipes, fallback: true, remaining });
   };

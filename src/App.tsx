@@ -347,7 +347,8 @@ export default function App() {
         {/* 4. CLINICAL REPORT VIEW (DETAILED OFFICIAL PRESCRIPTION) */}
         {isPro && currentView === 'report-view' && activeReport && (
           <ClinicalReportView
-            report={activeReport}
+            // Sempre a versão mais nova do banco (ex.: o paciente enviou uma foto com esta tela aberta)
+            report={reports.find((r) => r.id === activeReport.id) || activeReport}
             onBack={handleBack}
             onNavigateToChat={(code) => handleOpenChatForPatient(code, activeReport.formData.nome)}
             onUpdateReport={(updated) => {

@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { PatientFormData, ReportRecord, AiNutritionPlan, PatientPhoto } from '../types';
 import { calculateIMC, generatePatientCode, parseNum, parseHeightCm, heightLooksLikeMeters } from '../lib/utils';
+import { calculateSkinfolds } from '../lib/bodyComposition';
 import { requestMealPlanAI, setPatientAccess } from '../services/ai';
 import { rememberPatientPassword } from '../lib/sessionSecrets';
 import { isValidPatientCode, MIN_PASSWORD_LENGTH } from '../lib/patientAccount';
@@ -220,124 +221,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
   }, [formData.peso]);
 
   // 9 Skinfold Protocol & Siri Equation for % Body Fat
-  const skinfoldMetrics = useMemo(() => {
-    const dTriceps = parseNum(formData.dobraTriceps || '0') || 0;
-    const dSubescapular = parseNum(formData.dobraSubescapular || '0') || 0;
-    const dAxilarMedia = parseNum(formData.dobraAxilarMedia || '0') || 0;
-    const dPeitoral = parseNum(formData.dobraPeitoral || '0') || 0;
-    const dSuprailiaca = parseNum(formData.dobraSuprailiaca || '0') || 0;
-    const dAbdominal = parseNum(formData.dobraAbdominal || '0') || 0;
-    const dCoxa = parseNum(formData.dobraCoxa || '0') || 0;
-    const dPanturrilha = parseNum(formData.dobraPanturrilha || '0') || 0;
-    const dBiceps = parseNum(formData.dobraBiceps || '0') || 0;
-
-    const soma9 =
-      dTriceps +
-      dSubescapular +
-      dAxilarMedia +
-      dPeitoral +
-      dSuprailiaca +
-      dAbdominal +
-      dCoxa +
-      dPanturrilha +
-      dBiceps;
-    const soma7 =
-      dTriceps +
-      dSubescapular +
-      dAxilarMedia +
-      dPeitoral +
-      dSuprailiaca +
-      dAbdominal +
-      dCoxa;
-
-    // Sexo e idade são obrigatórios: sem eles o cálculo não é feito (nada de valores padrão escondidos)
-    const idade = parseNum(formData.idade);
-    const sexoOk = formData.sexo === 'M' || formData.sexo === 'F';
-    const isFemale = formData.sexo === 'F';
-
-    if (soma7 > 0 && idade > 0 && sexoOk) {
-      let dc = 0;
-      if (isFemale) {
-        // Jackson & Pollock 7 dobras mulheres
-        dc =
-          1.097 -
-          0.00046971 * soma7 +
-          0.00000056 * Math.pow(soma7, 2) -
-          0.00012828 * idade;
-      } else {
-        // Jackson & Pollock 7 dobras homens
-        dc =
-          1.112 -
-          0.00043499 * soma7 +
-          0.00000055 * Math.pow(soma7, 2) -
-          0.00028826 * idade;
-      }
-
-      // Equação de Siri: %GC = ((4.95 / DC) - 4.50) * 100
-      let gc = 0;
-      if (dc > 0.85 && dc < 1.25) {
-        gc = (4.95 / dc - 4.5) * 100;
-        gc = Math.max(3, Math.min(60, gc));
-      }
-
-      let classificacao = 'Normal';
-      let colorClass = 'text-emerald-700 bg-emerald-50 border-emerald-200';
-
-      if (isFemale) {
-        if (gc < 14) {
-          classificacao = 'Gordura Essencial';
-          colorClass = 'text-sky-700 bg-sky-50 border-sky-200';
-        } else if (gc <= 20.9) {
-          classificacao = 'Atlético';
-          colorClass = 'text-teal-700 bg-teal-50 border-teal-200';
-        } else if (gc <= 24.9) {
-          classificacao = 'Bom / Normal';
-          colorClass = 'text-emerald-700 bg-emerald-50 border-emerald-200';
-        } else if (gc <= 31.9) {
-          classificacao = 'Moderado';
-          colorClass = 'text-amber-700 bg-amber-50 border-amber-200';
-        } else {
-          classificacao = 'Elevado';
-          colorClass = 'text-rose-700 bg-rose-50 border-rose-200';
-        }
-      } else {
-        if (gc < 6) {
-          classificacao = 'Gordura Essencial';
-          colorClass = 'text-sky-700 bg-sky-50 border-sky-200';
-        } else if (gc <= 13.9) {
-          classificacao = 'Atlético';
-          colorClass = 'text-teal-700 bg-teal-50 border-teal-200';
-        } else if (gc <= 17.9) {
-          classificacao = 'Bom / Normal';
-          colorClass = 'text-emerald-700 bg-emerald-50 border-emerald-200';
-        } else if (gc <= 24.9) {
-          classificacao = 'Moderado';
-          colorClass = 'text-amber-700 bg-amber-50 border-amber-200';
-        } else {
-          classificacao = 'Elevado';
-          colorClass = 'text-rose-700 bg-rose-50 border-rose-200';
-        }
-      }
-
-      return {
-        soma9: soma9.toFixed(1),
-        soma7: soma7.toFixed(1),
-        dc: dc.toFixed(4),
-        gc: gc.toFixed(1),
-        classificacao,
-        colorClass,
-      };
-    }
-
-    return {
-      soma9: soma9 > 0 ? soma9.toFixed(1) : '0.0',
-      soma7: soma7 > 0 ? soma7.toFixed(1) : '0.0',
-      dc: null,
-      gc: null,
-      classificacao: null,
-      colorClass: '',
-    };
-  }, [
+  const skinfoldMetrics = useMemo(() => calculateSkinfolds(formData), [
     formData.dobraTriceps,
     formData.dobraSubescapular,
     formData.dobraAxilarMedia,

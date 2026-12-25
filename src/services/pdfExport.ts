@@ -1,3 +1,4 @@
+import { forPatient } from '../lib/patientText';
 import { ReportRecord } from '../types';
 import { displayHeightCm, calculateIMC, parseNum } from '../lib/utils';
 import { professionalName, professionalSignature } from './auth';
@@ -45,10 +46,10 @@ export function generateClinicalDocumentHTML(rawReport: ReportRecord): string {
         )
       : 2500;
 
-  const mealPlanText = report.aiData?.mealPlan || report.aiMealPlan || '';
-  const trainingText = report.aiData?.training || '';
-  const supplementsText = report.aiData?.supplements || '';
-  const deficienciasText = report.aiData?.deficiencias || '';
+  const mealPlanText = forPatient(report.aiData?.mealPlan || report.aiMealPlan);
+  const trainingText = forPatient(report.aiData?.training);
+  const supplementsText = forPatient(report.aiData?.supplements);
+  const deficienciasText = forPatient(report.aiData?.deficiencias);
 
   // Soma de 9 dobras cutâneas
   const dobrasKeys = [
@@ -423,7 +424,7 @@ export function generateClinicalDocumentHTML(rawReport: ReportRecord): string {
           <td style="width: 25%; font-weight: 800; background: #f8fafc;">Objetivo Clínico:</td>
           <td style="font-weight: 700; color: #047857;">${formData.objetivo || 'Não informado'}</td>
           <td style="width: 20%; font-weight: 800; background: #f8fafc;">Estratégia Nutricional:</td>
-          <td style="font-weight: 700;">${formData.tipoDieta || 'Personalizada'}</td>
+          <td style="font-weight: 700;">${forPatient(formData.tipoDieta) || 'Personalizada'}</td>
         </tr>
         <tr>
           <td style="font-weight: 800; background: #f8fafc;">Restrições / Alergias:</td>

@@ -213,7 +213,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
       if (requestId !== requestRef.current) return;
       setRecipes(extra ? [...recipes, ...result.recipes] : result.recipes);
       if (result.fallback) {
-        setFeedbackNotice('A IA está indisponível agora. Estas são sugestões prontas: confira os ingredientes antes de preparar.');
+        setFeedbackNotice('Não foi possível criar receitas novas agora. Estas são sugestões prontas: confira os ingredientes antes de preparar.');
       }
     } catch (err: any) {
       if (typeof err?.data?.remaining === 'number') setRemainingQuota(err.data.remaining);
@@ -242,7 +242,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
           <div className="min-w-0">
             <h1 className="font-display text-[22px] leading-tight text-ink sm:text-[26px]">Receitas</h1>
             <p className="mt-0.5 text-[13.5px] text-slate-500 truncate">
-              {isPatientPortal ? 'Criadas com base na sua consulta' : 'Criadas com base na consulta do paciente'}
+              {isPatientPortal ? 'Sugestões para o seu plano alimentar' : 'Criadas com base na consulta do paciente'}
             </p>
           </div>
         </div>
@@ -290,7 +290,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
             <span>
               {isQuotaExhausted
                 ? 'Você já gerou as 4 receitas de hoje. Volte amanhã ou veja suas receitas salvas.'
-                : 'Receitas criadas a partir do seu plano alimentar'}
+                : 'Sugestões automáticas a partir da sua consulta. Se você tem alergia, confira os ingredientes.'}
             </span>
           </div>
           <span
@@ -383,7 +383,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
                 type="submit"
                 disabled={loading || !query.trim() || isQuotaExhausted}
                 className="px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs sm:text-sm shadow-sm disabled:opacity-50 flex items-center justify-center gap-2 transition active:scale-95 shrink-0 cursor-pointer disabled:cursor-not-allowed"
-                title={isQuotaExhausted ? 'Limite diário de 4 receitas atingido' : 'Gerar receitas com IA'}
+                title={isQuotaExhausted ? 'Limite diário de 4 receitas atingido' : 'Gerar receitas'}
               >
                 {loading ? (
                   <>
@@ -571,7 +571,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
               </div>
               <h3 className="text-base font-semibold text-slate-800">Nenhuma receita salva ainda</h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                Ao navegar pelas receitas geradas pela IA, clique no ícone de marcador para salvá-las aqui. Elas ficam salvas de forma permanente para você consultá-las e compartilhá-las a qualquer momento!
+                Toque no marcador de uma receita para guardá-la aqui e consultar quando quiser.
               </p>
               <button
                 type="button"
