@@ -920,7 +920,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 p-3 text-slate-400 hover:text-slate-600 transition cursor-pointer"
                   title={showPassword ? 'Ocultar senha' : 'Ver senha'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1258,7 +1258,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
           </div>
 
           {/* 9 Dobras Inputs Grid */}
-          <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2 text-xs">
+          <div className="grid grid-cols-2 min-[360px]:grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2 text-xs">
             <div>
               <span className="text-[11px] font-bold text-slate-600 block mb-1 truncate" title="Tríceps">
                 1. Tríceps

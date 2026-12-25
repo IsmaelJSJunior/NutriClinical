@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Printer,
@@ -119,10 +120,10 @@ _NutriClinical • ${professionalName()}_`;
     }
   };
 
-  return (
+  return createPortal(
     <div
       onClick={handleClose}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-900/75 backdrop-blur-md transition-all duration-300 ease-out select-none overflow-hidden ${
+      className={`fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-900/75 backdrop-blur-md transition-all duration-300 ease-out select-none overflow-hidden ${
         isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
       }`}
     >
@@ -364,6 +365,7 @@ _NutriClinical • ${professionalName()}_`;
           </span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

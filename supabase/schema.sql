@@ -225,6 +225,15 @@ alter table public.settings     enable row level security;
 alter table public.water_intake enable row level security;
 alter table public.ai_usage     enable row level security; -- sem regras = só o servidor
 
+-- Permissões básicas das tabelas. Projetos novos do Supabase podem não dar isso sozinhos;
+-- quem decide QUAIS linhas cada pessoa acessa continua sendo as regras abaixo.
+grant usage on schema public to authenticated, service_role;
+grant select on public.profiles to authenticated;
+grant select, insert, update, delete on public.reports, public.patients, public.messages, public.appointments,
+  public.recipes, public.settings, public.water_intake to authenticated;
+grant all on public.profiles, public.reports, public.patients, public.messages, public.appointments,
+  public.recipes, public.settings, public.water_intake, public.ai_usage to service_role;
+
 -- profiles: cada um lê o próprio perfil; o profissional lê os perfis dos SEUS pacientes.
 drop policy if exists profiles_select on public.profiles;
 create policy profiles_select on public.profiles for select to authenticated

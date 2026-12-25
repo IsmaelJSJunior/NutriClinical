@@ -61,7 +61,7 @@ export const SimpleLineChart: React.FC<SimpleLineChartProps> = ({ data, dataKey,
 
   return (
     <div className="bg-white/95 backdrop-blur p-5 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-all duration-200">
-      <div className="flex justify-between items-center mb-4">
+      <div className="flex justify-between items-start gap-3 mb-4">
         <div>
           <h4 className="font-bold text-gray-800 text-sm">{label}</h4>
           <p className="text-[12px] text-gray-400 font-medium mt-0.5">
@@ -69,7 +69,7 @@ export const SimpleLineChart: React.FC<SimpleLineChartProps> = ({ data, dataKey,
           </p>
         </div>
         <div
-          className={`flex items-center text-xs font-semibold px-2.5 py-1 rounded-lg border ${
+          className={`flex shrink-0 items-center whitespace-nowrap text-xs font-semibold px-2.5 py-1 rounded-lg border ${
             isPositive
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
               : 'bg-amber-50 text-amber-700 border-amber-200'
@@ -81,7 +81,7 @@ export const SimpleLineChart: React.FC<SimpleLineChartProps> = ({ data, dataKey,
             <TrendingUp className="w-3.5 h-3.5 mr-1" />
           )}
           <span>
-            {latestValue} {unit}
+            {String(latestValue).replace('.', ',')} {unit}
           </span>
         </div>
       </div>
@@ -140,7 +140,7 @@ export const SimpleLineChart: React.FC<SimpleLineChartProps> = ({ data, dataKey,
                 textAnchor="middle"
                 fontWeight="800"
               >
-                {p.val}
+                {String(p.val).replace('.', ',')}
                 {unit}
               </text>
             </g>

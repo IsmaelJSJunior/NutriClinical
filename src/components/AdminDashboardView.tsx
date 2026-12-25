@@ -147,25 +147,25 @@ export const AdminDashboardView: React.FC<Props> = ({ onToast }) => {
         {[
           { label: 'Profissionais', value: stats.total, icon: Users },
           { label: 'Ativos', value: stats.active, icon: UserCheck },
-          { label: 'Pacientes na plataforma', value: stats.patients, icon: UserPlus },
+          { label: 'Pacientes', value: stats.patients, icon: UserPlus },
         ].map((s, i) => (
           <motion.div
             key={s.label}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.05 * i, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-            className="card p-4 sm:p-5"
+            className="card px-2.5 py-4 sm:p-5"
           >
             <s.icon className="h-4 w-4 text-slate-400" />
             <div className="tabular mt-3 font-display text-3xl text-ink sm:text-4xl">{loading ? '–' : s.value}</div>
-            <div className="mt-1 text-[13px] text-slate-500">{s.label}</div>
+            <div className="mt-1 text-[12px] leading-snug text-slate-500 sm:text-[13px]">{s.label}</div>
           </motion.div>
         ))}
       </div>
 
       {/* Busca e filtros */}
       <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
+        <div className="relative sm:flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             className="field pl-10"
@@ -185,7 +185,7 @@ export const AdminDashboardView: React.FC<Props> = ({ onToast }) => {
             <button
               key={k}
               onClick={() => setFilter(k)}
-              className={`relative rounded-full px-4 py-1.5 text-[13px] font-medium transition ${
+              className={`relative flex-1 whitespace-nowrap rounded-full px-3 py-2 text-[13px] font-medium transition ${
                 filter === k ? 'text-ink' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -196,7 +196,7 @@ export const AdminDashboardView: React.FC<Props> = ({ onToast }) => {
             </button>
           ))}
         </div>
-        <button className="btn-ghost px-3" onClick={load} title="Atualizar lista" aria-label="Atualizar lista">
+        <button className="btn-ghost hidden px-3 sm:inline-flex" onClick={load} title="Atualizar lista" aria-label="Atualizar lista">
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
         </button>
       </div>
@@ -270,7 +270,7 @@ export const AdminDashboardView: React.FC<Props> = ({ onToast }) => {
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 truncate text-[13px] text-slate-500">
+                      <div className="mt-0.5 break-words text-[13px] leading-snug text-slate-500">
                         {[p.profession, p.council, p.email].filter(Boolean).join(' · ')}
                       </div>
                     </div>
@@ -446,7 +446,7 @@ const CreateProfessionalModal: React.FC<{
           <div>
             <div className="flex items-baseline justify-between">
               <label className="label" htmlFor="new-pass">Senha provisória</label>
-              <button type="button" className="text-[13px] font-medium text-brand-700 hover:text-brand-900" onClick={() => setPassword(generateInitialPassword())}>
+              <button type="button" className="py-1.5 text-[13px] font-medium text-brand-700 hover:text-brand-900" onClick={() => setPassword(generateInitialPassword())}>
                 Gerar outra
               </button>
             </div>

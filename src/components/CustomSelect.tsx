@@ -115,16 +115,16 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         className={
           buttonClassName
             ? `w-full flex items-center justify-between gap-2 transition-all duration-200 focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                isOpen ? accent.focusRing + ' bg-white' : ''
+                isOpen ? accent.focusRing : ''
               } ${buttonClassName}`
             : `w-full ${sizeClasses} bg-slate-50 hover:bg-slate-100/80 border ${
                 isOpen ? accent.focusRing + ' bg-white' : 'border-slate-200'
               } font-semibold text-slate-800 flex items-center justify-between gap-2 transition-all duration-200 focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`
         }
       >
-        <div className="flex items-center gap-2 truncate">
+        <div className="flex min-w-0 items-center gap-2 text-left">
           {icon && <span className="text-slate-400 shrink-0">{icon}</span>}
-          <span className={`truncate ${selectedOption ? 'text-slate-800' : 'text-slate-400'}`}>
+          <span className={`line-clamp-2 leading-snug ${buttonClassName ? 'text-inherit' : selectedOption ? 'text-slate-800' : 'text-slate-400'}`}>
             {selectedOption ? selectedOption.label : placeholder}
           </span>
         </div>

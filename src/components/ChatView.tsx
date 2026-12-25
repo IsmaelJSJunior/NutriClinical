@@ -164,7 +164,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         }
       );
       setInputText(suggestion);
-      showAiToast('✨ Sugestão gerada pela IA aplicada no campo de texto! Revise antes de enviar.');
+      showAiToast('Sugestão gerada pela IA aplicada no campo de texto! Revise antes de enviar.');
     } catch (err: any) {
       console.error('Erro ao gerar sugestão de resposta:', err);
       showAiError(err?.message || 'Falha ao consultar a IA. Tente novamente.');
@@ -174,39 +174,48 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-1.5 sm:pt-2 pb-4 h-[calc(100vh-76px)] flex flex-col animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out">
+    <div
+      className={`mx-auto flex min-h-[420px] max-w-7xl flex-col animate-in fade-in duration-300 ease-out ${
+        senderRole === 'nutri'
+          ? // desconta a barra do topo e, no celular/tablet, a barra de navegação de baixo
+            'h-[calc(100dvh-64px-88px)] px-3 pt-2 sm:px-6 lg:h-[calc(100dvh-64px-40px)]'
+          : 'h-[calc(100dvh-96px)]'
+      }`}
+    >
       {/* Chat Top Header */}
-      <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 border border-slate-200 shadow-2xs flex items-center justify-between gap-2.5 shrink-0 mb-2.5">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-2.5 shrink-0 mb-2.5">
+        <div className="flex min-w-0 flex-1 basis-56 items-center gap-2.5 sm:gap-3">
           <button
             onClick={onBack}
-            className="p-1.5 sm:p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer active:scale-95 shrink-0 shadow-2xs"
+            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer active:scale-95 shrink-0 shadow-2xs"
             title="Voltar"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
 
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-600 flex items-center justify-center text-white font-semibold text-xs sm:text-sm shadow-2xs shrink-0">
-            {patientName.charAt(0)}
+            {(senderRole === 'nutri' ? patientName : professionalName('Profissional').replace(/^(Dra?|Prof)a?\.?\s+/i, '')).charAt(0)}
           </div>
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2">
-              <h3 className="font-semibold text-slate-900 text-xs sm:text-sm truncate">{patientName}</h3>
+              <h3 className="font-semibold text-slate-900 text-[13px] sm:text-sm break-words">{senderRole === 'nutri' ? patientName : professionalName('Seu profissional')}</h3>
+              {senderRole === 'nutri' && (
               <span className="text-[12px] sm:text-[11px] font-mono font-bold bg-slate-100 px-1.5 py-0.2 rounded text-slate-600 shrink-0">
                 {patientCode}
               </span>
+              )}
             </div>
             <p className="text-[11px] sm:text-[12px] text-emerald-600 font-bold flex items-center gap-1 truncate">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span>{senderRole === 'nutri' ? 'Canal Direto com o Paciente' : professionalName()}</span>
+              <span>{senderRole === 'nutri' ? 'Conversa com o paciente' : 'Conversa com seu profissional'}</span>
             </p>
           </div>
         </div>
 
         {/* Right Action: Consultation History Selector + Ver Ficha */}
         {onViewReport && (
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
             {senderRole === 'nutri' && patientHistory.length > 1 && (
               <HistoryDropdown
                 history={patientHistory}
@@ -220,11 +229,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
             <button
               onClick={() => onViewReport(currentSelectedReport)}
-              className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white font-bold text-[12px] sm:text-xs border border-emerald-200/80 hover:border-emerald-600 shadow-2xs transition active:scale-95 cursor-pointer shrink-0"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white font-bold text-[12px] sm:text-xs border border-emerald-200/80 hover:border-emerald-600 shadow-2xs transition active:scale-95 cursor-pointer shrink-0"
               title="Abrir Ficha Clínica / Prontuário"
             >
               <Eye className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Ver Ficha</span>
+              <span>Ver ficha</span>
             </button>
           </div>
         )}

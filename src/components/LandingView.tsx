@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AnimatePresence,
   motion,
+  useMotionValue,
   useMotionValueEvent,
   useScroll,
   useSpring,
@@ -27,6 +28,8 @@ import {
   X,
   EyeOff,
   Database,
+  Wifi,
+  BatteryFull,
 } from 'lucide-react';
 import { Brand } from './ui/Brand';
 import { CONTACT_URL } from '../config';
@@ -34,6 +37,7 @@ import {
   ScaledFrame,
   DashboardPreview,
   PatientPortalPreview,
+  PortalNavPreview,
   PatientRow,
   AgendaRow,
   SAMPLE_PATIENTS,
@@ -638,12 +642,12 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
       </section>
 
       {/* PORTAL DO PACIENTE */}
-      <section id="pacientes" className="scroll-mt-24 overflow-hidden px-5 py-24 sm:px-6 sm:py-32">
-        <div className="mx-auto grid max-w-6xl items-center gap-16 lg:grid-cols-2">
+      <section id="pacientes" className="scroll-mt-24 overflow-x-clip px-5 py-24 sm:px-6 sm:py-32">
+        <div className="mx-auto grid max-w-6xl gap-14 lg:grid-cols-2 lg:gap-16">
           <div className="order-2 lg:order-1">
             <PhoneMockup />
           </div>
-          <div className="order-1 lg:order-2">
+          <div className="order-1 lg:sticky lg:top-[max(24px,calc((100svh-640px)/2))] lg:order-2 lg:self-start">
             <SectionHeading
               align="left"
               eyebrow="Portal do paciente"
@@ -763,8 +767,8 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
             </p>
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] text-slate-500">
-            <button onClick={onOpenNutriLogin} className="hover:text-ink">Área do profissional</button>
-            <button onClick={onOpenPatientLogin} className="hover:text-ink">Portal do paciente</button>
+            <button onClick={onOpenNutriLogin} className="py-2 hover:text-ink">Área do profissional</button>
+            <button onClick={onOpenPatientLogin} className="py-2 hover:text-ink">Portal do paciente</button>
             <span>© {new Date().getFullYear()} NutriClinical</span>
           </div>
         </div>
@@ -776,28 +780,107 @@ export const LandingView: React.FC<LandingViewProps> = ({ onOpenNutriLogin, onOp
 // ---------------------------------------------------------------------
 // Celular com a tela real do portal do paciente
 // ---------------------------------------------------------------------
+const PHONE_W = 286;
+const PHONE_H = 610;
+const BEZEL = 5;
+const STATUS_H = 30;
+
+/**
+ * O celular fica parado no centro da tela enquanto o conteúdo dele rola junto
+ * com a página, pixel por pixel, até o fim. Só depois a página segue.
+ */
 const PhoneMockup: React.FC = () => {
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] });
-  const y = useTransform(scrollYProgress, [0, 1], [50, -50]);
-  // a tela "rola" sozinha dentro do celular conforme a página desce
-  const screenY = useTransform(scrollYProgress, [0.25, 0.75], ['0%', '-22%']);
+  const track = useRef<HTMLDivElement>(null);
+  const phone = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const [distance, setDistance] = useState(0);
+  const y = useMotionValue(0);
+  const bar = useTransform(y, (v) => (distance ? `${(-v / distance) * 100}%` : '0%'));
+  const { scrollY } = useScroll();
+
+  // Quanto falta de conteúdo abaixo da tela do celular = quanto ele precisa rolar
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (content.current && viewport.current) {
+        setDistance(Math.max(0, content.current.offsetHeight - viewport.current.clientHeight));
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (content.current) ro.observe(content.current);
+    return () => ro.disconnect();
+  }, []);
+
+  // A distância entre o começo do trilho e o celular é exatamente o quanto a página já rolou aqui
+  const sync = () => {
+    if (!track.current || !phone.current) return;
+    const moved = phone.current.getBoundingClientRect().top - track.current.getBoundingClientRect().top;
+    y.set(-Math.min(distance, Math.max(0, moved)));
+  };
+  useMotionValueEvent(scrollY, 'change', sync);
+  useEffect(sync, [distance]);
 
   return (
-    <div ref={ref} className="relative mx-auto flex w-full max-w-[440px] justify-center py-6">
-      <div className="absolute inset-x-6 inset-y-16 rounded-full bg-[radial-gradient(closest-side,rgb(143_188_174/0.5),transparent)] blur-2xl" />
-      <motion.div style={{ y }} className="relative w-[290px] rounded-[48px] bg-ink p-2.5 shadow-2xl">
-        <div className="relative h-[590px] overflow-hidden rounded-[40px] bg-cream">
-          <div className="absolute inset-x-0 top-2.5 z-10 flex justify-center">
-            <div className="h-5 w-24 rounded-full bg-ink" />
+    <div ref={track} className="relative mx-auto" style={{ width: PHONE_W, height: PHONE_H + distance }}>
+      <div
+        ref={phone}
+        className="sticky"
+        style={{ height: PHONE_H, top: `max(12px, calc((100svh - ${PHONE_H}px) / 2))` }}
+      >
+        <div
+          aria-hidden
+          className="absolute -inset-x-16 inset-y-8 rounded-full bg-[radial-gradient(closest-side,rgb(143_188_174/0.5),transparent)] blur-2xl"
+        />
+        {/* botões laterais */}
+        <span aria-hidden className="absolute -right-[2.5px] top-[118px] h-[74px] w-[3px] rounded-r-sm bg-[#3b4a47]" />
+        <span aria-hidden className="absolute -right-[2.5px] top-[212px] h-[44px] w-[3px] rounded-r-sm bg-[#3b4a47]" />
+
+        {/* corpo: moldura fina e cantos curvos */}
+        <div
+          className="relative h-full rounded-[38px] bg-[#10191a] shadow-2xl ring-1 ring-[#4a5a57]"
+          style={{ padding: BEZEL }}
+        >
+          <div className="relative h-full overflow-hidden rounded-[33px] bg-cream">
+            {/* barra de status + câmera (furo pequeno no centro) */}
+            <div
+              aria-hidden
+              className="relative z-10 flex items-center justify-between bg-cream px-5 text-[10.5px] font-semibold text-ink"
+              style={{ height: STATUS_H }}
+            >
+              <span className="tabular">9:41</span>
+              <span className="absolute left-1/2 top-[9px] flex h-[11px] w-[11px] -translate-x-1/2 items-center justify-center rounded-full bg-[#0b1112]">
+                <span className="h-[4px] w-[4px] rounded-full bg-[#25363d]" />
+              </span>
+              <span className="flex items-center gap-1">
+                <Wifi className="h-3 w-3" strokeWidth={2.4} />
+                <BatteryFull className="h-3.5 w-3.5" strokeWidth={2} />
+              </span>
+            </div>
+
+            <div className="relative z-10 border-b border-slate-900/[0.05]">
+              <ScaledFrame width={390}>
+                <PortalNavPreview />
+              </ScaledFrame>
+            </div>
+
+            <div ref={viewport} className="absolute inset-x-0 bottom-0 overflow-hidden" style={{ top: STATUS_H + 41 }}>
+              <motion.div ref={content} style={{ y }} className="will-change-transform">
+                <ScaledFrame width={390}>
+                  <PatientPortalPreview />
+                </ScaledFrame>
+              </motion.div>
+              {/* barrinha de rolagem */}
+              <div aria-hidden className="absolute bottom-6 right-[3px] top-3 w-[2.5px]">
+                <motion.div className="relative h-[72%]" style={{ y: 0 }}>
+                  <motion.span style={{ top: bar }} className="absolute left-0 h-[38%] w-full rounded-full bg-slate-900/20" />
+                </motion.div>
+              </div>
+            </div>
+            <span aria-hidden className="absolute bottom-1.5 left-1/2 z-10 h-[3px] w-20 -translate-x-1/2 rounded-full bg-ink/60" />
           </div>
-          <motion.div style={{ y: screenY }} className="pt-7">
-            <ScaledFrame width={390}>
-              <PatientPortalPreview />
-            </ScaledFrame>
-          </motion.div>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 };

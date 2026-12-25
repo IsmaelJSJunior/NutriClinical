@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Copy,
   Droplets,
+  Dumbbell,
   Eye,
   MessageCircle,
   MessageSquare,
@@ -280,20 +281,22 @@ const PORTAL_TABS = [
   { icon: UtensilsCrossed, idle: 'bg-orange-50 text-orange-500 border border-orange-100' },
 ];
 
-export const PatientPortalPreview: React.FC = () => (
-  <div className="bg-cream pb-6 text-slate-900">
-    {/* Navbar do celular */}
-    <div className="flex h-16 items-center gap-3 px-4">
-      <Brand size="sm" />
-      <span className="ml-auto flex items-center gap-2 rounded-full py-1 pl-1 pr-2">
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
-          JA
-        </span>
-        <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+/** Barra do topo do portal (fica parada enquanto o conteúdo rola, como no app). */
+export const PortalNavPreview: React.FC = () => (
+  <div className="flex h-14 items-center gap-3 bg-cream px-4">
+    <Brand size="sm" />
+    <span className="ml-auto flex items-center gap-2 rounded-full py-1 pl-1 pr-2">
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
+        JA
       </span>
-    </div>
+      <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+    </span>
+  </div>
+);
 
-    <div className="space-y-5 px-4 pt-4">
+export const PatientPortalPreview: React.FC = () => (
+  <div className="bg-cream pb-10 text-slate-900">
+    <div className="space-y-5 px-4 pt-2">
       {/* Cabeçalho do portal */}
       <div className="relative flex flex-col gap-4 overflow-hidden rounded-[28px] bg-ink px-6 py-7 text-white shadow-xl">
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(closest-side,rgb(95_156_139/0.35),transparent)]" />
@@ -312,7 +315,7 @@ export const PatientPortalPreview: React.FC = () => (
         </div>
         <div className="relative grid grid-cols-3 gap-2.5 rounded-2xl border border-white/20 bg-white/10 p-3 text-center">
           <div className="px-1 py-1">
-            <span className="block text-[11px] font-bold uppercase text-sky-200">Peso atual</span>
+            <span className="block text-[11px] font-bold uppercase text-sky-200">Peso</span>
             <span className="text-lg font-semibold text-white">68,4 kg</span>
             <span className="block text-[11px] font-bold text-emerald-300">-4,6 kg</span>
           </div>
@@ -322,7 +325,7 @@ export const PatientPortalPreview: React.FC = () => (
             <span className="block text-[11px] font-bold text-sky-200">Eutrofia</span>
           </div>
           <div className="px-1 py-1">
-            <span className="block text-[11px] font-bold uppercase text-sky-200">Meta de água</span>
+            <span className="block text-[11px] font-bold uppercase text-sky-200">Água</span>
             <span className="text-lg font-semibold text-white">2.736 ml</span>
             <span className="block text-[11px] font-bold text-sky-200">por dia</span>
           </div>
@@ -370,7 +373,7 @@ export const PatientPortalPreview: React.FC = () => (
             </h3>
             <Copy className="h-4 w-4 text-slate-400" />
           </div>
-          <div className="whitespace-pre-wrap rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4 font-mono text-[12.5px] leading-relaxed text-slate-800">
+          <div className="whitespace-pre-wrap rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4 text-[14px] leading-relaxed text-slate-800">
             {`CAFÉ DA MANHÃ (07h)
 • 2 fatias de pão integral
 • 2 ovos mexidos
@@ -380,7 +383,28 @@ ALMOÇO (12h30)
 • 4 col. de arroz integral
 • 1 concha de feijão
 • 120 g de frango grelhado
-• Salada verde à vontade`}
+• Salada verde à vontade
+
+LANCHE DA TARDE (16h)
+• 1 iogurte natural
+• 1 col. de aveia
+• 6 morangos
+
+JANTAR (19h30)
+• 1 filé de peixe assado
+• Legumes no vapor
+• 2 col. de purê de batata-doce`}
+          </div>
+        </div>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Dumbbell className="h-4 w-4 text-sky-600" /> Treino e atividade física
+            </h3>
+            <Copy className="h-4 w-4 text-slate-400" />
+          </div>
+          <div className="rounded-2xl border border-sky-100 bg-sky-50/40 p-4 text-[14px] leading-relaxed text-slate-800">
+            Musculação 3x por semana e 30 minutos de caminhada nos outros dias.
           </div>
         </div>
       </div>
@@ -400,7 +424,7 @@ export const SkinfoldSnippet: React.FC = () => (
         ['5. Suprailíaca', '14'],
       ].map(([l, v]) => (
         <div key={l}>
-          <span className="mb-1 block truncate text-[11px] font-bold text-slate-600">{l}</span>
+          <span className="mb-1 block whitespace-nowrap text-[11px] font-bold tracking-tight text-slate-600">{l}</span>
           <div className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-center font-bold text-slate-800">{v}</div>
         </div>
       ))}
@@ -410,7 +434,7 @@ export const SkinfoldSnippet: React.FC = () => (
         %GC
       </div>
       <div className="min-w-0">
-        <div className="truncate text-[11px] font-bold uppercase tracking-wider text-slate-600">Gordura corporal estimada</div>
+        <div className="text-[11px] font-bold leading-tight text-slate-600">Gordura corporal estimada</div>
         <div className="text-lg font-semibold text-emerald-800">27,8%</div>
       </div>
     </div>
@@ -418,7 +442,7 @@ export const SkinfoldSnippet: React.FC = () => (
 );
 
 export const MealPlanSnippet: React.FC = () => (
-  <div className="whitespace-pre-wrap rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4 font-mono text-[12px] leading-relaxed text-slate-800">
+  <div className="whitespace-pre-wrap rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4 text-[13.5px] leading-relaxed text-slate-800">
     {`LANCHE DA TARDE (16h)
 • 1 iogurte natural
 • 1 col. de aveia

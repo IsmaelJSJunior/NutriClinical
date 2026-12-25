@@ -47,7 +47,7 @@ export const PatientPasswordButton: React.FC<PatientPasswordButtonProps> = ({ pa
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[12px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 transition cursor-pointer active:scale-95 ${className}`}
+        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 transition cursor-pointer active:scale-95 ${className}`}
         title="Definir uma nova senha de acesso para o paciente"
       >
         <KeyRound className="w-3 h-3" />

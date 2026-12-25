@@ -11,11 +11,13 @@ interface HistoryDropdownProps {
 }
 
 export const HistoryDropdown: React.FC<HistoryDropdownProps> = ({
-  history,
+  history: unsortedHistory,
   selectedReportId,
   onSelect,
   className = '',
 }) => {
+  // Sempre da consulta mais recente para a mais antiga (a numeração depende disso)
+  const history = [...(unsortedHistory || [])].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
@@ -86,7 +88,7 @@ export const HistoryDropdown: React.FC<HistoryDropdownProps> = ({
         title="Histórico de consultas do paciente"
       >
         <History className="w-3 h-3 text-emerald-600 shrink-0" />
-        <span className="truncate max-w-[120px] sm:max-w-[150px]">
+        <span className="tabular whitespace-nowrap">
           Consulta #{consultationNumber} • {new Date(activeReport.date).toLocaleDateString('pt-BR')}
         </span>
         <ChevronDown

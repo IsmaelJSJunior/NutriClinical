@@ -127,10 +127,13 @@ async function loadProfile(session: Session | null): Promise<AuthState> {
 }
 
 let lastUserId: string | null | undefined;
+/** true enquanto a pessoa veio do link "Esqueci minha senha" e ainda não trocou a senha. */
+let recovering = false;
 
 if (isSupabaseConfigured) {
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
+      recovering = true;
       setTimeout(async () => {
         const next = await loadProfile(session);
         lastUserId = next.userId;
@@ -144,7 +147,8 @@ if (isSupabaseConfigured) {
     lastUserId = uid;
     // setTimeout evita chamar o Supabase de dentro do próprio evento de login.
     setTimeout(async () => {
-      setState(await loadProfile(session));
+      const next = await loadProfile(session);
+      setState({ ...next, passwordRecovery: recovering && !!next.userId });
     }, 0);
   });
 }
@@ -162,7 +166,7 @@ function friendlyAuthError(message?: string): string {
 }
 
 function ensureConfigured() {
-  if (!isSupabaseConfigured) throw new Error('Supabase não configurado. Veja o arquivo CONFIGURAR-SUPABASE.md.');
+  if (!isSupabaseConfigured) throw new Error('O acesso ainda não está ativo: falta ligar o banco de dados (Supabase) ao site.');
 }
 
 /** Login do profissional ou do administrador (e-mail + senha). */
@@ -200,10 +204,12 @@ export async function completePasswordReset(newPassword: string): Promise<void> 
   }
   const { error } = await supabase.auth.updateUser({ password: newPassword });
   if (error) throw new Error(friendlyAuthError(error.message));
+  recovering = false;
   setState({ ...state, passwordRecovery: false });
 }
 
 export function dismissPasswordRecovery(): void {
+  recovering = false;
   setState({ ...state, passwordRecovery: false });
 }
 

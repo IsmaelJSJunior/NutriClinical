@@ -165,7 +165,7 @@ export const SmartKitchenView: React.FC<SmartKitchenViewProps> = ({
         if (result.fallback) {
           setFeedbackNotice('A IA está indisponível agora. Mostramos sugestões genéricas, que não consideram suas restrições alimentares.');
         } else {
-          showToast(`✨ ${result.recipes.length} receitas funcionais criadas pela IA!`);
+          showToast(`${result.recipes.length} receitas funcionais criadas pela IA!`);
         }
       }
     } catch (err: any) {

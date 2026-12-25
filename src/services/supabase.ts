@@ -8,7 +8,7 @@ export const isSupabaseConfigured = Boolean(url && anonKey);
 
 if (!isSupabaseConfigured) {
   console.error(
-    'NutriClinical: VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY não foram definidos no arquivo .env. ' +
+    'NutriClinical: VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY não foram definidos (arquivo .env ou painel da Vercel). ' +
       'Veja o guia CONFIGURAR-SUPABASE.md.'
   );
 }
@@ -17,7 +17,8 @@ export const supabase = createClient(url || 'http://localhost:54321', anonKey ||
   auth: {
     persistSession: true,
     autoRefreshToken: true,
-    detectSessionInUrl: false,
+    // Necessário para o link do e-mail "Esqueci minha senha" abrir a tela de nova senha.
+    detectSessionInUrl: true,
   },
 });
 

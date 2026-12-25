@@ -106,22 +106,19 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
   const [agendaFilterDate, setAgendaFilterDate] = useState(todayStr);
 
   // Group unique patients
-  const uniquePatients = Array.from(
-    new Map(
-      reports.map((r) => [
-        r.patientCode,
-        {
-          code: r.patientCode,
-          name: r.formData.nome,
-          lastDate: r.date,
-          latestReport: r,
-          history: reports
-            .filter((x) => x.patientCode.toUpperCase() === r.patientCode.toUpperCase())
-            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
-        },
-      ])
-    ).values()
-  ) as DashboardPatientGroup[];
+  const uniquePatients = useMemo<DashboardPatientGroup[]>(() => {
+    const byCode = new Map<string, ReportRecord[]>();
+    reports.forEach((r) => {
+      const code = r.patientCode.toUpperCase();
+      byCode.set(code, [...(byCode.get(code) || []), r]);
+    });
+    return [...byCode.entries()].map(([code, list]) => {
+      // Da consulta mais recente para a mais antiga
+      const history = list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const latest = history[0];
+      return { code, name: latest.formData.nome || code, lastDate: latest.date, latestReport: latest, history };
+    });
+  }, [reports]);
 
   const sortedPatients = useMemo(() => {
     const list = [...uniquePatients];
@@ -188,7 +185,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
   const STATS = [
     { label: 'Pacientes', value: uniquePatients.length, hint: `${reports.length} ${reports.length === 1 ? 'consulta registrada' : 'consultas registradas'}`, icon: Users, onClick: onViewPatients },
     { label: 'Hoje na agenda', value: todayCount, hint: todayCount === 1 ? 'compromisso' : 'compromissos', icon: Calendar, onClick: onViewAgenda },
-    { label: 'Mensagens', value: pendingMessages, hint: pendingMessages === 1 ? 'aguardando resposta' : 'aguardando resposta', icon: MessageCircle, onClick: onViewChat, highlight: pendingMessages > 0 },
+    { label: 'Mensagens', value: pendingMessages, hint: 'aguardando resposta', icon: MessageCircle, onClick: onViewChat, highlight: pendingMessages > 0 },
     { label: 'Receitas salvas', value: recipes.length, hint: 'no seu acervo', icon: UtensilsCrossed, onClick: onViewKitchen },
   ];
 
@@ -207,7 +204,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.08, ease: EASE }}
-          className="flex gap-2"
+          className="flex shrink-0 flex-wrap gap-2 sm:flex-nowrap"
         >
           <button onClick={onViewCalculator} className="btn-secondary">
             <Calculator className="h-4 w-4" /> Calculadora
@@ -228,7 +225,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1 + i * 0.05, ease: EASE }}
             whileHover={{ y: -2 }}
-            className="card group relative p-5 text-left transition-shadow hover:shadow-md"
+            className="card group relative flex flex-col items-stretch justify-start p-4 text-left transition-shadow sm:p-5 hover:shadow-md"
           >
             <div className="flex items-center justify-between">
               <span className="text-[13px] text-slate-500">{st.label}</span>
@@ -242,13 +239,13 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
         ))}
       </section>
 
-      <section className="mt-6 grid items-start gap-4 lg:grid-cols-12">
+      <section className="mt-6 grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
         {/* Pacientes */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, delay: 0.2, ease: EASE }}
-          className="card lg:col-span-8"
+          className="card min-w-0 xl:col-span-8"
         >
           <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-baseline gap-2">
@@ -323,7 +320,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
           ) : visiblePatients.length === 0 ? (
             <p className="px-6 py-12 text-center text-sm text-slate-500">Nenhum paciente encontrado para “{search}”.</p>
           ) : (
-            <ul className="max-h-[480px] divide-y divide-slate-100 overflow-y-auto">
+            <ul className="divide-y divide-slate-100 xl:max-h-[480px] xl:overflow-y-auto">
               {visiblePatients.map((patient) => {
                 const selectedId = selectedReportIdByPatient[patient.code];
                 const activeReport = patient.history.find((r) => r.id === selectedId) || patient.latestReport;
@@ -348,10 +345,10 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="truncate font-medium text-ink group-hover:text-brand-800">{patient.name}</span>
+                          <span className="break-words font-medium text-ink group-hover:text-brand-800">{patient.name}</span>
                           {isPinned && <Pin className="h-3 w-3 shrink-0 rotate-45 fill-copper-500 text-copper-500" />}
                         </div>
-                        <div className="mt-0.5 truncate text-[12.5px] text-slate-500">
+                        <div className="mt-0.5 text-[12.5px] leading-snug text-slate-500">
                           <span className="font-mono">{patient.code}</span>
                           {activeReport.formData.peso ? ` · ${activeReport.formData.peso} kg` : ''}
                           {imc.value && imc.value !== '0.0' ? ` · IMC ${String(imc.value).replace('.', ',')}` : ''}
@@ -360,7 +357,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
                       </div>
                     </button>
 
-                    <div className="flex shrink-0 items-center gap-1 self-end sm:self-center">
+                    <div className="flex flex-wrap items-center justify-end gap-1 pl-[54px] sm:shrink-0 sm:pl-0">
                       {patient.history.length > 1 ? (
                         <HistoryDropdown
                           history={patient.history}
@@ -419,7 +416,7 @@ export const NutriDashboard: React.FC<NutriDashboardProps> = ({
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, delay: 0.28, ease: EASE }}
-          className="card p-5 lg:col-span-4"
+          className="card min-w-0 p-5 xl:col-span-4"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[17px] font-semibold tracking-tight text-ink">Agenda</h2>

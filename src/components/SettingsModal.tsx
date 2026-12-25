@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Settings, Download, Upload, X, ShieldCheck, HardDriveDownload, HardDriveUpload } from 'lucide-react';
 
 interface SettingsModalProps {
@@ -54,10 +55,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const isVisible = isMounted && !isClosing;
 
-  return (
+  return createPortal(
     <div
       onClick={handleClose}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md transition-all duration-300 ease-out select-none ${
+      className={`fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md transition-all duration-300 ease-out select-none ${
         isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
       }`}
     >
@@ -144,10 +145,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[12px] text-slate-400 font-medium">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <span>NutriClinical Security Engine • Criptografia local</span>
+          <span>O arquivo tem dados de saúde: guarde em local seguro.</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { UploadCloud, FileText, CheckCircle2, AlertCircle, X, Loader2, Database } from 'lucide-react';
 import { dataStore } from '../services/storage';
 import { ReportRecord, Appointment, ChatMessage, RecipeItem } from '../types';
@@ -151,10 +152,10 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div
       onClick={handleClose}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md transition-all duration-300 ease-out select-none ${
+      className={`fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md transition-all duration-300 ease-out select-none ${
         isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
       }`}
     >
@@ -253,6 +254,7 @@ export const ImportBackupModal: React.FC<ImportBackupModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

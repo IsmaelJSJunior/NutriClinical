@@ -292,7 +292,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
                           key={cat.name}
                           type="button"
                           onClick={() => setSelectedCategory(cat.name)}
-                          className={`p-1.5 sm:p-2 rounded-xl border text-left text-[12px] font-semibold transition cursor-pointer truncate ${
+                          className={`p-1.5 sm:p-2 rounded-xl border text-left text-[12px] leading-snug font-semibold transition cursor-pointer ${
                             selectedCategory === cat.name
                               ? `${cat.bgClass} ${cat.colorClass} ${cat.borderClass} ring-2 ring-purple-400/30`
                               : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -420,21 +420,21 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
                       <div className="flex items-center gap-0.5 shrink-0">
                         <button
                           onClick={() => handleDuplicate(app)}
-                          className="p-1.5 text-slate-400 hover:text-sky-600 hover:bg-white rounded-lg transition cursor-pointer"
+                          className="p-2.5 text-slate-400 hover:text-sky-600 hover:bg-white rounded-lg transition cursor-pointer"
                           title="Duplicar para a próxima semana (+7 dias)"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleEdit(app)}
-                          className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-white rounded-lg transition cursor-pointer"
+                          className="p-2.5 text-slate-400 hover:text-emerald-600 hover:bg-white rounded-lg transition cursor-pointer"
                           title="Editar compromisso"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleDelete(app.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition cursor-pointer"
+                          className="p-2.5 text-slate-400 hover:text-rose-600 hover:bg-white rounded-lg transition cursor-pointer"
                           title="Excluir compromisso"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

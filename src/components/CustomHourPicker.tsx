@@ -130,7 +130,7 @@ export const CustomHourPicker: React.FC<CustomHourPickerProps> = ({
             {value || placeholder}
           </span>
         </div>
-        <span className="text-[11px] font-mono font-bold text-slate-400 bg-slate-200/70 px-1.5 py-0.5 rounded">
+        <span className="hidden min-[360px]:inline text-[11px] font-mono font-bold text-slate-400 bg-slate-200/70 px-1.5 py-0.5 rounded">
           {parseInt(selectedHour, 10) < 12 ? 'Manhã' : parseInt(selectedHour, 10) < 18 ? 'Tarde' : 'Noite'}
         </span>
       </button>

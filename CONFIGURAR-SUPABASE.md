@@ -29,8 +29,10 @@ Ninguém cria conta sozinho: você cria os profissionais pelo painel de administ
 
 ## 4. Ajustar o endereço do site (para o "Esqueci minha senha")
 1. Vá em **Authentication** → **URL Configuration**.
-2. Em **Site URL**, coloque o endereço do app (por enquanto `http://localhost:8083`; quando publicar, troque pelo endereço real).
-3. Em **Redirect URLs**, adicione o mesmo endereço.
+2. Em **Site URL**, coloque `https://nutriclinical.vercel.app`.
+3. Em **Redirect URLs**, adicione `https://nutriclinical.vercel.app` e também `http://localhost:8083` (para testar no seu PC).
+
+> O e-mail de teste que vem no Supabase é bem limitado (poucos envios por hora e, em geral, só para quem é da equipe do projeto). Enquanto você não configurar um serviço de e-mail próprio (SMTP), use o botão **Nova senha** do painel de administrador para os profissionais.
 
 ## 5. Criar a SUA conta de administrador
 1. Vá em **Authentication** → **Users** → **Add user** → **Create new user**.
@@ -59,15 +61,30 @@ Opcional: `VITE_CONTACT_URL` (link para quem quer pedir acesso, ex.: seu WhatsAp
 
 ⚠️ A chave **service_role** dá acesso total ao banco. Ela fica só no `.env` (que não vai para o GitHub). Nunca a cole em chat, e-mail ou no código.
 
-## 7. Rodar e testar
-No terminal, dentro da pasta `NutriClinical`:
+## 7. Colocar as chaves na Vercel (para o site publicado funcionar)
+O arquivo `.env` só vale no seu computador. O site publicado lê as chaves da Vercel:
+1. Acesse https://vercel.com, abra o projeto **nutriclinical** → **Settings** → **Environment Variables**.
+2. Adicione, uma por uma (nome exatamente igual), com os mesmos valores do `.env`:
+
+| Nome | De onde vem |
+|---|---|
+| `VITE_SUPABASE_URL` | Project URL do Supabase |
+| `VITE_SUPABASE_ANON_KEY` | chave anon / publishable |
+| `SUPABASE_SERVICE_ROLE_KEY` | chave service_role / secret (marque como **Sensitive**) |
+| `GEMINI_API_KEY` | sua chave do Google Gemini (marque como **Sensitive**) |
+
+3. Vá em **Deployments** → três pontinhos do mais recente → **Redeploy**. Sem isso as chaves não entram no site.
+4. Abra https://nutriclinical.vercel.app/api/health. Deve aparecer `"banco":"configurado"` e `"ia":"configurada"`.
+
+## 8. Testar
+No site publicado (https://nutriclinical.vercel.app), siga a lista de conferência abaixo. Para rodar no seu computador, no terminal, dentro da pasta `NutriClinical`:
 
 ```
 npm install
 npm run dev
 ```
 
-Abra http://localhost:8083 e confira:
+E abra http://localhost:8083. Confira:
 1. Clique em **Entrar** e use o e-mail e a senha do passo 5. Deve abrir o **painel de administrador**.
 2. Clique em **Novo profissional**, preencha os dados e crie a conta. Copie a senha provisória que aparece.
 3. Saia (menu no canto superior direito → **Sair**) e entre com o e-mail e a senha do profissional.

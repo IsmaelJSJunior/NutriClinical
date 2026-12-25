@@ -428,7 +428,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               <span className="text-slate-300 text-sm font-medium">--</span>
             )}
           </div>
-          <div className="text-[11px] text-slate-400 truncate">
+          <div className="text-[11px] leading-snug text-slate-400">
             {alturaEstimada && alturaEstimada > 0
               ? `Equivale a ${(alturaEstimada / 100).toFixed(2).replace('.', ',')} m`
               : 'Informe AJ e Idade'}
@@ -453,7 +453,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               <span className="text-slate-300 text-sm font-medium">--</span>
             )}
           </div>
-          <div className="text-[11px] text-slate-400 truncate">
+          <div className="text-[11px] leading-snug text-slate-400">
             {pesoEstimado && pesoEstimado > 0 ? 'Massa corporal estimada' : 'Informe AJ e CB'}
           </div>
         </div>
@@ -476,7 +476,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               <span className="text-slate-300 text-sm font-medium">--</span>
             )}
           </div>
-          <div className="text-[11px] text-slate-400 truncate">
+          <div className="text-[11px] leading-snug text-slate-400">
             {tmb && tmb > 0
               ? `TMB: ${Math.round(tmb).toLocaleString('pt-BR')} kcal`
               : 'TMB × 1,27 × FL × FT'}
@@ -501,7 +501,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               <span className="text-slate-300 text-sm font-medium">--</span>
             )}
           </div>
-          <div className="text-[11px] text-slate-400 truncate">
+          <div className="text-[11px] leading-snug text-slate-400">
             {vazao && vazao > 0 ? `${densidadeTexto} kcal/ml em ${horasTexto} h` : 'GET ÷ densidade ÷ horas'}
           </div>
         </div>
@@ -654,9 +654,6 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                     <Ruler className="w-3.5 h-3.5 text-teal-600" />
                     Estimativa de Altura
                   </span>
-                  <span className="text-[12px] font-mono text-teal-700 bg-white/80 px-1.5 py-0.2 rounded border border-teal-200/50">
-                    Item 1
-                  </span>
                 </div>
 
                 <div className="mt-0.5">
@@ -690,9 +687,6 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
                   <span className="text-[11px] sm:text-[12px] font-bold text-cyan-900 flex items-center gap-1">
                     <Weight className="w-3.5 h-3.5 text-cyan-600" />
                     Estimativa de Peso
-                  </span>
-                  <span className="text-[12px] font-mono text-cyan-700 bg-white/80 px-1.5 py-0.2 rounded border border-cyan-200/50">
-                    Item 2
                   </span>
                 </div>
 
@@ -964,7 +958,7 @@ export const NutritionCalculatorView: React.FC<NutritionCalculatorViewProps> = (
               <div className="bg-blue-50/80 dark:bg-blue-950/20 border border-blue-200/90 dark:border-blue-800/60 rounded-2xl p-3 sm:p-3.5 relative overflow-hidden">
                 <div className="grid grid-cols-2 gap-2 items-center">
                   <div className="min-w-0">
-                    <span className="text-[11px] sm:text-[12px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1 truncate">
+                    <span className="text-[11px] sm:text-[12px] font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1">
                       <Droplets className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                       Vazão Horária
                     </span>

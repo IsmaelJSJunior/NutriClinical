@@ -102,7 +102,7 @@ export const NutriLoginModal: React.FC<NutriLoginModalProps> = ({ isOpen = true,
                     setMode('forgot');
                     setError(null);
                   }}
-                  className="text-[13px] font-medium text-brand-700 hover:text-brand-900"
+                  className="py-1.5 text-[13px] font-medium text-brand-700 hover:text-brand-900"
                 >
                   Esqueci minha senha
                 </button>

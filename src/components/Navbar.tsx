@@ -188,7 +188,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     <>
       <header
         className={`sticky top-0 z-40 w-full transition-[background-color,box-shadow,backdrop-filter] duration-300 print:hidden ${
-          scrolled ? 'bg-cream/80 shadow-[0_1px_0_rgb(27_42_39/0.06)] backdrop-blur-xl' : 'bg-cream/0'
+          scrolled ? 'bg-cream/95 shadow-[0_1px_0_rgb(27_42_39/0.06)] backdrop-blur-xl' : 'bg-cream/0'
         }`}
       >
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
