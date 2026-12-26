@@ -1,6 +1,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase, FILES_BUCKET, isSupabaseConfigured } from './supabase';
 import { AuthState, getAuthState, subscribeAuth } from './auth';
+import { deletePatientAccount } from './ai';
 import { ReportRecord, ChatMessage, Appointment, RecipeItem, WaterIntakeRecord, PatientPhoto } from '../types';
 
 /**
@@ -26,9 +27,37 @@ export interface SyncLogEntry {
 
 export type SyncStatus = 'synced' | 'connecting' | 'offline';
 
+/** Cadastro resumido do paciente (existe mesmo sem nenhuma consulta). */
+export interface PatientSummary {
+  code: string;
+  nome: string;
+}
+
 type TableName = 'reports' | 'patients' | 'messages' | 'appointments' | 'recipes' | 'settings' | 'water_intake';
 
 const SIGNED_URL_TTL_SECONDS = 60 * 60 * 6; // links de imagem valem 6 horas
+const PAGE_SIZE = 1000;
+
+/**
+ * O Supabase entrega no máximo ~1.000 linhas por pedido. Esta função pede página por página
+ * até trazer tudo; sem ela, as linhas que passam do limite simplesmente não apareciam.
+ */
+async function fetchAllRows(
+  page: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: any; count: number | null }>,
+  key: string
+): Promise<any[]> {
+  const rows = new Map<string, any>();
+  let from = 0;
+  for (;;) {
+    const { data, error, count } = await page(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = data || [];
+    batch.forEach((row) => rows.set(String(row[key]), row)); // a chave evita repetição entre páginas
+    from += batch.length;
+    if (batch.length === 0 || (count !== null && from >= count)) return [...rows.values()];
+  }
+}
+
 const LEGACY_LOCAL_KEYS = [
   'nutriclinical_reports_v1',
   'nutriclinical_chat_v1',
@@ -107,6 +136,7 @@ export class DataStore {
   private syncLogs: SyncLogEntry[] = [];
   private pinnedCodes: string[] = [];
   private waterIntake: Record<string, WaterIntakeRecord> = {};
+  private patients: PatientSummary[] = [];
 
   private reportsListeners = new Set<(data: ReportRecord[]) => void>();
   private messagesListeners = new Set<(data: ChatMessage[]) => void>();
@@ -115,6 +145,7 @@ export class DataStore {
   private calculatorListeners = new Set<(data: any) => void>();
   private pinnedListeners = new Set<(codes: string[]) => void>();
   private waterIntakeListeners = new Set<(data: Record<string, WaterIntakeRecord>) => void>();
+  private patientsListeners = new Set<(data: PatientSummary[]) => void>();
   private statusListeners = new Set<(status: SyncStatus) => void>();
   private syncingListeners = new Set<(isSyncing: boolean) => void>();
   private syncLogsListeners = new Set<(logs: SyncLogEntry[]) => void>();
@@ -177,6 +208,7 @@ export class DataStore {
     this.calculatorState = null;
     this.pinnedCodes = [];
     this.waterIntake = {};
+    this.patients = [];
     this.syncLogs = [];
     this.signedUrlCache.clear();
     this.emitAll();
@@ -190,6 +222,7 @@ export class DataStore {
     this.calculatorListeners.forEach((fn) => fn(this.calculatorState));
     this.pinnedListeners.forEach((fn) => fn(this.pinnedCodes));
     this.waterIntakeListeners.forEach((fn) => fn(this.waterIntake));
+    this.patientsListeners.forEach((fn) => fn(this.patients));
     this.syncLogsListeners.forEach((fn) => fn(this.syncLogs));
   }
 
@@ -209,7 +242,7 @@ export class DataStore {
   private async loadAll(): Promise<void> {
     this.setStatus('connecting');
     const tables: TableName[] = this.isNutri()
-      ? ['reports', 'messages', 'appointments', 'recipes', 'settings', 'water_intake']
+      ? ['reports', 'patients', 'messages', 'appointments', 'recipes', 'settings']
       : ['reports', 'messages', 'recipes', 'water_intake'];
     const results = await Promise.allSettled(tables.map((t) => this.fetchTable(t)));
     const failed = results.filter((r) => r.status === 'rejected');
@@ -239,9 +272,12 @@ export class DataStore {
 
     switch (table) {
       case 'reports': {
-        const { data, error } = await supabase.from('reports').select('id, patient_code, date, data');
-        if (error) throw error;
-        const list: ReportRecord[] = (data || []).map((row: any) => ({
+        const data = await fetchAllRows(
+          (from, to) =>
+            supabase.from('reports').select('id, patient_code, date, data', { count: 'exact' }).order('id').range(from, to),
+          'id'
+        );
+        const list: ReportRecord[] = data.map((row: any) => ({
           ...(row.data || {}),
           id: row.id,
           patientCode: row.patient_code,
@@ -255,12 +291,17 @@ export class DataStore {
         return;
       }
       case 'messages': {
-        const { data, error } = await supabase
-          .from('messages')
-          .select('id, patient_code, sender, text, image_path, timestamp, read')
-          .order('timestamp', { ascending: true });
-        if (error) throw error;
-        const list: ChatMessage[] = (data || []).map((row: any) => ({
+        const data = await fetchAllRows(
+          (from, to) =>
+            supabase
+              .from('messages')
+              .select('id, patient_code, sender, text, image_path, timestamp, read', { count: 'exact' })
+              .order('timestamp', { ascending: true })
+              .order('id')
+              .range(from, to),
+          'id'
+        );
+        const list: ChatMessage[] = data.map((row: any) => ({
           id: row.id,
           patientCode: row.patient_code,
           sender: row.sender,
@@ -277,9 +318,11 @@ export class DataStore {
         return;
       }
       case 'appointments': {
-        const { data, error } = await supabase.from('appointments').select('id, data');
-        if (error) throw error;
-        const list: Appointment[] = (data || []).map((row: any) => ({ ...(row.data || {}), id: row.id }));
+        const data = await fetchAllRows(
+          (from, to) => supabase.from('appointments').select('id, data', { count: 'exact' }).order('id').range(from, to),
+          'id'
+        );
+        const list: Appointment[] = data.map((row: any) => ({ ...(row.data || {}), id: row.id }));
         list.sort(
           (a, b) =>
             new Date(`${a.date}T${a.time || '00:00'}`).getTime() - new Date(`${b.date}T${b.time || '00:00'}`).getTime()
@@ -290,13 +333,18 @@ export class DataStore {
         return;
       }
       case 'recipes': {
-        const { data, error } = await supabase
-          .from('recipes')
-          .select('data, updated_at')
-          .order('updated_at', { ascending: false });
-        if (error) throw error;
+        const data = await fetchAllRows(
+          (from, to) =>
+            supabase
+              .from('recipes')
+              .select('id, data, updated_at', { count: 'exact' })
+              .order('updated_at', { ascending: false })
+              .order('id')
+              .range(from, to),
+          'id'
+        );
         if (!stillCurrent()) return;
-        this.recipes = (data || []).map((row: any) => row.data as RecipeItem);
+        this.recipes = data.map((row: any) => row.data as RecipeItem);
         this.recipesListeners.forEach((fn) => fn(this.recipes));
         return;
       }
@@ -315,19 +363,29 @@ export class DataStore {
         return;
       }
       case 'water_intake': {
-        const { data, error } = await supabase.from('water_intake').select('id, data');
-        if (error) throw error;
+        const data = await fetchAllRows(
+          (from, to) => supabase.from('water_intake').select('id, data', { count: 'exact' }).order('id').range(from, to),
+          'id'
+        );
         if (!stillCurrent()) return;
         const map: Record<string, WaterIntakeRecord> = {};
-        (data || []).forEach((row: any) => {
+        data.forEach((row: any) => {
           map[row.id] = { ...(row.data || {}), id: row.id };
         });
         this.waterIntake = map;
         this.waterIntakeListeners.forEach((fn) => fn(this.waterIntake));
         return;
       }
-      case 'patients':
-        return; // resumo usado só pelo banco; a tela monta a lista a partir dos prontuários
+      case 'patients': {
+        const data = await fetchAllRows(
+          (from, to) => supabase.from('patients').select('code, nome', { count: 'exact' }).order('code').range(from, to),
+          'code'
+        );
+        if (!stillCurrent()) return;
+        this.patients = data.map((row: any) => ({ code: row.code, nome: row.nome || '' }));
+        this.patientsListeners.forEach((fn) => fn(this.patients));
+        return;
+      }
     }
   }
 
@@ -335,7 +393,7 @@ export class DataStore {
   // TEMPO REAL
   // ------------------------------------------
   private setupRealtime(): void {
-    const tables: TableName[] = ['reports', 'messages', 'appointments', 'recipes', 'settings', 'water_intake'];
+    const tables: TableName[] = ['reports', 'patients', 'messages', 'appointments', 'recipes', 'settings', 'water_intake'];
     let channel = supabase.channel(`nutriclinical-${this.auth.userId}`);
     tables.forEach((table) => {
       channel = channel.on('postgres_changes', { event: '*', schema: 'public', table }, () =>
@@ -363,6 +421,8 @@ export class DataStore {
   private scheduleRefetch(table: TableName): void {
     if (table === 'settings' && !this.isNutri()) return;
     if (table === 'appointments' && !this.isNutri()) return;
+    if (table === 'patients' && !this.isNutri()) return;
+    if (table === 'water_intake' && this.isNutri()) return; // só o portal do paciente mostra a água
     const existing = this.refetchTimers[table];
     if (existing) clearTimeout(existing);
     this.refetchTimers[table] = setTimeout(() => {
@@ -564,6 +624,12 @@ export class DataStore {
     return () => this.waterIntakeListeners.delete(fn);
   }
 
+  public subscribePatients(fn: (data: PatientSummary[]) => void): () => void {
+    this.patientsListeners.add(fn);
+    fn(this.patients);
+    return () => this.patientsListeners.delete(fn);
+  }
+
   // Leitura
   public getReports(): ReportRecord[] {
     return this.reports;
@@ -697,8 +763,11 @@ export class DataStore {
       await this.withSync(async () => {
         const { error } = await supabase.from('reports').delete().eq('id', id);
         if (error) throw error;
-        // Apaga também os arquivos das fotos desse prontuário
-        const paths = (existing?.formData?.fotos || []).map((p) => p.path).filter((p): p is string => !!p);
+        // Apaga também os arquivos das fotos, menos os que outra consulta ainda usa
+        const inUse = new Set(this.reports.flatMap((r) => (r.formData?.fotos || []).map((p) => p.path)));
+        const paths = (existing?.formData?.fotos || [])
+          .map((p) => p.path)
+          .filter((p): p is string => !!p && !inUse.has(p));
         if (paths.length > 0) {
           const { error: rmError } = await supabase.storage.from(FILES_BUCKET).remove(paths);
           if (rmError) console.warn('NutriClinical: fotos não removidas do armazenamento', rmError);
@@ -711,6 +780,23 @@ export class DataStore {
       this.addSyncLog({ action: 'Erro ao excluir prontuário', description: desc, status: 'error', type: 'report' });
       throw friendlyDbError(e, 'Não foi possível excluir o prontuário');
     }
+  }
+
+  // 2b. Excluir o paciente inteiro (consultas, fotos, conversas, água, cadastro e login)
+  public async deletePatient(patientCode: string): Promise<void> {
+    this.requireLogin();
+    const code = patientCode.trim().toUpperCase();
+    await this.withSync(() => deletePatientAccount(code));
+    this.reports = this.reports.filter((r) => r.patientCode.toUpperCase() !== code);
+    this.messages = this.messages.filter((m) => m.patientCode.toUpperCase() !== code);
+    this.patients = this.patients.filter((p) => p.code.toUpperCase() !== code);
+    this.reportsListeners.forEach((fn) => fn(this.reports));
+    this.messagesListeners.forEach((fn) => fn(this.messages));
+    this.patientsListeners.forEach((fn) => fn(this.patients));
+    if (this.pinnedCodes.includes(code)) {
+      await this.savePinnedPatientCodes(this.pinnedCodes.filter((c) => c !== code));
+    }
+    this.addSyncLog({ action: 'Paciente excluído', description: `Código ${code}`, status: 'success', type: 'report' });
   }
 
   // 3. Enviar mensagem de chat

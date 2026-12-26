@@ -10,6 +10,8 @@ import {
 import { dataStore, getPinnedPatientCodes } from './services/storage';
 import { signOut, AuthState } from './services/auth';
 import { useAuth } from './hooks/useData';
+import { useAppNavigation } from './hooks/useAppNavigation';
+import { discardUnsavedChanges } from './lib/unsavedChanges';
 import { exportBackupJSON } from './lib/utils';
 import { BackgroundDecoration } from './components/BackgroundDecoration';
 import { Navbar } from './components/Navbar';
@@ -29,6 +31,7 @@ import {
 } from './components/NutritionCalculatorView';
 import { LoginModal, LoginKind } from './components/LoginModal';
 import { ImportBackupModal } from './components/ImportBackupModal';
+import { ConfirmModal } from './components/ConfirmModal';
 import { Toast } from './components/Toast';
 import { WelcomeTransition, WELCOME_COVER_LIMIT_MS, WELCOME_HOLD_MS } from './components/WelcomeTransition';
 import { AdminSetupNotice } from './components/AdminSetupNotice';
@@ -46,7 +49,11 @@ export default function App() {
   // O administrador tem todas as telas do profissional, mais o painel de administração
   const isPro = role === 'nutri' || role === 'admin';
   const patientCode: string = auth.patientCode || '';
-  const [currentView, setCurrentView] = useState<AppView>('dashboard');
+  const { currentView, go, back, guard, leavePrompt } = useAppNavigation(
+    `${auth.role}:${auth.userId || ''}`,
+    role === 'patient' ? 'patient-portal' : 'dashboard',
+    isPro && !auth.loading
+  );
 
   // Data Collections
   const [reports, setReports] = useState<ReportRecord[]>([]);
@@ -92,13 +99,11 @@ export default function App() {
     };
   }, []);
 
-  // Ao entrar/sair, volta para a tela inicial do papel atual
+  // Ao entrar/sair, limpa o que era da sessão anterior (a tela inicial fica com o useAppNavigation)
   useEffect(() => {
     if (auth.loading) return;
-    setViewHistory([]);
     setActiveReport(null);
     setActiveChatPatient(null);
-    setCurrentView(auth.role === 'patient' ? 'patient-portal' : 'dashboard');
     setShowProfile(false);
   }, [auth.role, auth.userId, auth.loading]);
 
@@ -143,9 +148,21 @@ export default function App() {
   const handleDeleteReport = async (id: string, successMsg: string) => {
     try {
       await dataStore.deleteReport(id);
+      setActiveReport((r) => (r?.id === id ? null : r));
       showToast(successMsg);
     } catch (e: any) {
       showToast(e?.message || 'Não foi possível remover o prontuário.');
+    }
+  };
+
+  const handleDeletePatient = async (code: string) => {
+    try {
+      await dataStore.deletePatient(code);
+      setActiveReport((r) => (r?.patientCode.toUpperCase() === code.toUpperCase() ? null : r));
+      setActiveChatPatient((p) => (p?.code.toUpperCase() === code.toUpperCase() ? null : p));
+      showToast('Paciente excluído por completo.');
+    } catch (e: any) {
+      showToast(e?.message || 'Não foi possível excluir o paciente.');
     }
   };
 
@@ -176,21 +193,22 @@ export default function App() {
 
   // Return patient from dashboard or patients list
   const handleNewConsultation = (code?: string) => {
-    setFormPatientCode(code);
-    setCurrentView('new-form');
+    go('new-form', { before: () => setFormPatientCode(code) });
   };
 
   const handleOpenReport = (report: ReportRecord) => {
-    setActiveReport(report);
-    setCurrentView('report-view');
+    go('report-view', { before: () => setActiveReport(report) });
   };
 
   const handleOpenChatForPatient = (code: string, name?: string) => {
     const patientReports = reports.filter((r) => r.patientCode.toUpperCase() === code.toUpperCase());
     const resolvedName = name || (patientReports.length > 0 ? patientReports[0].formData.nome : code);
-    setActiveChatPatient({ code, name: resolvedName });
-    dataStore.markMessagesAsRead(code);
-    setCurrentView('chat-room');
+    go('chat-room', {
+      before: () => {
+        setActiveChatPatient({ code, name: resolvedName });
+        dataStore.markMessagesAsRead(code);
+      },
+    });
   };
 
   // Calculate unread chat messages for nutritionist:
@@ -225,32 +243,20 @@ export default function App() {
     }).length;
   }, [chatMessages, currentView, activeChatPatient]);
 
-  // History stack for multi-level navigation
-  const [viewHistory, setViewHistory] = useState<AppView[]>([]);
-
   const handleNavigate = (view: AppView) => {
     if (view === currentView) return;
-    setViewHistory((prev) => [...prev, currentView]);
-    if (view === 'new-form') {
-      setFormPatientCode(undefined);
-    }
-    setCurrentView(view);
+    if (view === 'new-form') handleNewConsultation();
+    else go(view);
   };
 
-  const handleBack = () => {
-    if (viewHistory.length > 0) {
-      const previous = viewHistory[viewHistory.length - 1];
-      setViewHistory((prev) => prev.slice(0, -1));
-      setCurrentView(previous);
-    } else {
-      setCurrentView('dashboard');
-    }
-  };
+  const handleBack = back;
 
-  const handleGoLobby = () => {
-    setViewHistory([]);
-    setCurrentView('dashboard');
-  };
+  // "Voltar" para um prontuário ou chat que acabou de ser excluído: mostra a lista de pacientes
+  useEffect(() => {
+    const missing =
+      (currentView === 'report-view' && !activeReport) || (currentView === 'chat-room' && !activeChatPatient);
+    if (isPro && missing) go('patients', { replace: true });
+  }, [isPro, currentView, activeReport, activeChatPatient, go]);
 
   return (
     <div className="relative flex min-h-screen w-full flex-col font-sans text-slate-900">
@@ -266,10 +272,9 @@ export default function App() {
         unreadChatCount={unreadChatCount}
         currentView={currentView}
         onOpenProfile={() => setShowProfile(true)}
-        onLogout={handleLogout}
+        onLogout={() => guard(() => void handleLogout())}
         onNavigate={handleNavigate}
         onBack={handleBack}
-        onGoLobby={handleGoLobby}
         onExportBackup={handleExportBackup}
         onImportBackup={() => setShowImportBackup(true)}
       />
@@ -306,19 +311,13 @@ export default function App() {
             messages={chatMessages}
             unreadCount={unreadChatCount}
             onNavigateToChat={(code) => handleOpenChatForPatient(code)}
-            onNewConsultation={() => {
-              setFormPatientCode(undefined);
-              handleNavigate('new-form');
-            }}
+            onNewConsultation={() => handleNewConsultation()}
             onViewPatients={() => handleNavigate('patients')}
             onViewAgenda={() => handleNavigate('agenda')}
             onViewKitchen={() => handleNavigate('kitchen')}
             onViewChat={() => handleNavigate('chat-hub')}
             onViewCalculator={() => handleNavigate('calculator')}
-            onSelectReport={(report) => {
-              setActiveReport(report);
-              handleNavigate('report-view');
-            }}
+            onSelectReport={handleOpenReport}
             onDeleteReport={(id) => handleDeleteReport(id, 'Prontuário removido com sucesso.')}
             onExportBackup={handleExportBackup}
             onImportBackup={() => setShowImportBackup(true)}
@@ -332,8 +331,9 @@ export default function App() {
             initialPatientCode={formPatientCode}
             canFillTestData={role === 'admin'}
             onPlanGenerated={(report) => {
-              setActiveReport(report);
-              handleNavigate('report-view');
+              // Já foi salvo: sai sem perguntar, e "voltar" não retorna ao formulário vazio
+              discardUnsavedChanges();
+              go('report-view', { replace: true, before: () => setActiveReport(report) });
               showToast(
                 (report.aiMealPlan || '').startsWith('⚠️')
                   ? 'Atenção: a IA estava indisponível e foi usado um MODELO GENÉRICO. Revise o plano antes de entregar.'
@@ -364,12 +364,10 @@ export default function App() {
             reports={reports}
             messages={chatMessages}
             onOpenChat={(code, name) => handleOpenChatForPatient(code, name)}
-            onSelectReport={(report) => {
-              setActiveReport(report);
-              handleNavigate('report-view');
-            }}
+            onSelectReport={handleOpenReport}
             onNewConsultationForPatient={(code) => handleNewConsultation(code)}
             onDeleteReport={(id) => handleDeleteReport(id, 'Prontuário removido.')}
+            onDeletePatient={handleDeletePatient}
             onBack={handleBack}
           />
         )}
@@ -406,10 +404,7 @@ export default function App() {
             onBack={handleBack}
             onViewReport={(selectedRep) => {
               const rep = selectedRep || reports.find((r) => r.patientCode === activeChatPatient.code);
-              if (rep) {
-                setActiveReport(rep);
-                handleNavigate('report-view');
-              }
+              if (rep) handleOpenReport(rep);
             }}
           />
         )}
@@ -453,6 +448,17 @@ export default function App() {
           onClose={() => setShowImportBackup(false)}
         />
       )}
+
+      <ConfirmModal
+        isOpen={leavePrompt.isOpen}
+        title="Sair sem salvar?"
+        message="O que você preencheu ou alterou nesta tela ainda não foi salvo e será perdido."
+        confirmText="Sair sem salvar"
+        cancelText="Continuar editando"
+        icon="warning"
+        onConfirm={leavePrompt.leave}
+        onClose={leavePrompt.stay}
+      />
 
       {/* Toast Notification */}
       {toastMessage && (

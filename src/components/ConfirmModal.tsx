@@ -10,6 +10,8 @@ export interface ConfirmModalProps {
   cancelText?: string;
   isDestructive?: boolean;
   icon?: 'trash' | 'warning';
+  /** Se informado, só libera o botão depois que a pessoa digitar este texto. */
+  requireText?: string;
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
 }
@@ -22,16 +24,20 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   cancelText = 'Cancelar',
   isDestructive = true,
   icon = 'trash',
+  requireText,
   onConfirm,
   onClose,
 }) => {
   const [isMounted, setIsMounted] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [typed, setTyped] = useState('');
+  const locked = !!requireText && typed.trim().toUpperCase() !== requireText.toUpperCase();
 
   useEffect(() => {
     if (isOpen) {
       setIsClosing(false);
+      setTyped('');
       const timer = setTimeout(() => setIsMounted(true), 10);
       return () => clearTimeout(timer);
     } else {
@@ -124,6 +130,22 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           </div>
         </div>
 
+        {requireText && (
+          <label className="mb-4 block text-[13px] text-slate-600">
+            Para confirmar, digite <b className="font-mono text-slate-900">{requireText}</b>
+            <input
+              type="text"
+              name="confirmacao"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              autoComplete="off"
+              autoCapitalize="characters"
+              disabled={loading}
+              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-base font-semibold uppercase text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-400"
+            />
+          </label>
+        )}
+
         <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 mt-2">
           <button
             type="button"
@@ -136,7 +158,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={loading}
+            disabled={loading || locked}
             className={`px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer active:scale-95 shadow-md flex items-center gap-1.5 disabled:opacity-50 ${
               isDestructive
                 ? 'bg-rose-600 hover:bg-rose-700 text-white'

@@ -33,7 +33,7 @@ import { withReliableBodyFat } from '../lib/bodyComposition';
 import { HistoryDropdown } from './HistoryDropdown';
 import { CustomSelect, SelectOption } from './CustomSelect';
 import { togglePinnedPatientCode } from '../services/storage';
-import { usePinnedPatientCodes } from '../hooks/useData';
+import { usePatients, usePinnedPatientCodes, useSyncStatus } from '../hooks/useData';
 import { ConfirmModal } from './ConfirmModal';
 import { passwordLabel, getRememberedPatientPassword, useRememberedPasswordsVersion } from '../lib/sessionSecrets';
 import { PatientPasswordButton } from './PatientPasswordButton';
@@ -45,6 +45,7 @@ interface PatientsListViewProps {
   onNewConsultationForPatient: (patientCode: string) => void;
   onOpenChat?: (patientCode: string, patientName?: string) => void;
   onDeleteReport: (reportId: string) => void;
+  onDeletePatient: (patientCode: string) => Promise<void>;
   onBack: () => void;
 }
 
@@ -66,10 +67,14 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
   onNewConsultationForPatient,
   onOpenChat,
   onDeleteReport,
+  onDeletePatient,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedCode, setExpandedCode] = useState<string | null>(null);
   const [reportToDelete, setReportToDelete] = useState<string | null>(null);
+  const [patientToDelete, setPatientToDelete] = useState<{ code: string; name: string } | null>(null);
+  const allPatients = usePatients();
+  const { status } = useSyncStatus();
   const [sortBy, setSortBy] = useState<string>('unread');
   const [selectedConsultationMap, setSelectedConsultationMap] = useState<Record<string, string>>({});
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -201,6 +206,23 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
       return nameMatch || codeMatch;
     });
   }, [patientSummaries, searchTerm]);
+
+  // Cadastros sem nenhuma consulta: antes sumiam da tela, mas continuavam no banco.
+  // Só depois que tudo carregou, para não listar por engano quem tem consulta.
+  const emptyPatients = useMemo(() => {
+    if (status !== 'synced') return [];
+    const term = searchTerm.trim().toLowerCase();
+    return allPatients.filter(
+      (p) =>
+        !groupedPatients.has(p.code.toUpperCase()) &&
+        (!term || p.nome.toLowerCase().includes(term) || p.code.toLowerCase().includes(term))
+    );
+  }, [allPatients, groupedPatients, searchTerm, status]);
+
+  const isLastReport = useMemo(() => {
+    const report = reports.find((r) => r.id === reportToDelete);
+    return !!report && groupedPatients.get(report.patientCode.toUpperCase())?.length === 1;
+  }, [reportToDelete, reports, groupedPatients]);
 
   // Helper for 9 skinfolds sum
   const getSomaDobras = (formData: any) => {
@@ -901,6 +923,17 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
                           })}
                       </div>
                     </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setPatientToDelete({ code: p.code, name: p.name })}
+                        className="flex h-11 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-rose-600 transition hover:bg-rose-50 active:scale-95"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Excluir paciente
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -909,10 +942,53 @@ export const PatientsListView: React.FC<PatientsListViewProps> = ({
         )}
       </div>
 
+      {emptyPatients.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <h2 className="text-sm font-semibold text-slate-900">Cadastros sem consulta</h2>
+          <p className="mt-0.5 text-[13px] text-slate-500">
+            O login e as conversas destes pacientes continuam guardados. Exclua os que não forem mais usados.
+          </p>
+          <ul className="mt-2 divide-y divide-slate-100">
+            {emptyPatients.map((p) => (
+              <li key={p.code} className="flex items-center justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-semibold text-slate-800">{p.nome || 'Paciente'}</p>
+                  <p className="font-mono text-[12px] text-slate-500">{p.code}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPatientToDelete({ code: p.code, name: p.nome || 'Paciente' })}
+                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-rose-600 transition hover:bg-rose-50 active:scale-95"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Excluir
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <ConfirmModal
+        isOpen={!!patientToDelete}
+        title={`Excluir ${patientToDelete?.name || 'paciente'}?`}
+        message="Apaga para sempre todas as consultas, fotos, conversas e o login deste paciente. Não dá para desfazer. Os horários da agenda não são apagados."
+        confirmText="Excluir para sempre"
+        requireText={patientToDelete?.code}
+        onConfirm={async () => {
+          if (patientToDelete) await onDeletePatient(patientToDelete.code);
+        }}
+        onClose={() => setPatientToDelete(null)}
+      />
+
       <ConfirmModal
         isOpen={!!reportToDelete}
         title="Excluir Prontuário"
-        message="Tem certeza de que deseja excluir este prontuário clínico? Esta ação removerá o registro e não poderá ser desfeita."
+        message={
+          isLastReport
+            ? 'Esta é a única consulta deste paciente e a exclusão não pode ser desfeita. O cadastro, o login e as conversas continuam; para apagar tudo, use "Excluir paciente".'
+            : 'Tem certeza de que deseja excluir este prontuário clínico? Esta ação removerá o registro e não poderá ser desfeita.'
+        }
         confirmText="Sim, Excluir"
         cancelText="Cancelar"
         isDestructive={true}

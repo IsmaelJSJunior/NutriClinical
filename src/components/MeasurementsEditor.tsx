@@ -4,6 +4,7 @@ import { Check, Loader2, Pencil } from 'lucide-react';
 import { PatientFormData, ReportRecord } from '../types';
 import { CIRCUMFERENCES, SKINFOLDS, calculateSkinfolds, missingFatFolds } from '../lib/bodyComposition';
 import { parseNum } from '../lib/utils';
+import { useUnsavedChanges } from '../lib/unsavedChanges';
 import { dataStore } from '../services/storage';
 import { FormError } from './ui/Modal';
 
@@ -46,14 +47,19 @@ export const MeasurementsEditor: React.FC<MeasurementsEditorProps> = ({
 }) => {
   const { fields, unit, max } = CONFIG[kind];
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  const [initialDraft, setInitialDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useUnsavedChanges(!!draft && JSON.stringify(draft) !== initialDraft);
 
   const missing = fields.filter((f) => !currentValue(report.formData, f)).length;
 
   const open = () => {
     setError(null);
-    setDraft(Object.fromEntries(fields.map((f) => [f.key, currentValue(report.formData, f)])));
+    const values = Object.fromEntries(fields.map((f) => [f.key, currentValue(report.formData, f)]));
+    setInitialDraft(JSON.stringify(values));
+    setDraft(values);
   };
 
   const isInvalid = (value: string) => {

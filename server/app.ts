@@ -819,6 +819,64 @@ app.post(
   }
 );
 
+// Excluir o paciente por completo: fotos, consultas, conversas, água, uso, login e cadastro.
+// O cadastro sai por último: se algo falhar no meio, dá para tentar de novo.
+app.delete(
+  "/api/patients/:code",
+  requireUser,
+  requireNutri,
+  rateLimit(60, 10 * 60 * 1000),
+  async (req, res) => {
+    const code = normalizePatientCode(str(req.params.code, 40));
+    if (!isValidPatientCode(code)) return res.status(400).json({ error: "Código de paciente inválido." });
+    const requester = (req as any).user as AuthedUser;
+    const db = supabaseAdmin!;
+
+    try {
+      const [patient, profile] = await Promise.all([
+        db.from("patients").select("nutri_id").eq("code", code).maybeSingle(),
+        db.from("profiles").select("id, role, nutri_id").eq("patient_code", code).maybeSingle(),
+      ]);
+      if (patient.error) throw patient.error;
+      if (profile.error) throw profile.error;
+      const owners = [patient.data?.nutri_id, profile.data?.nutri_id].filter(Boolean);
+      // Mesma resposta para "não existe" e "é de outro profissional"
+      if (!owners.length || owners.some((id) => id !== requester.id)) {
+        return res.status(404).json({ error: "Paciente não encontrado entre os seus pacientes." });
+      }
+
+      // 1. Bloqueia o acesso primeiro, para nada novo entrar durante a exclusão
+      if (profile.data?.id && profile.data.role === "patient") {
+        const { error } = await db.auth.admin.deleteUser(profile.data.id);
+        if (error && !/not found/i.test(error.message)) throw error;
+      }
+
+      // 2. Arquivos da pasta do paciente
+      const bucket = db.storage.from("patient-files");
+      for (let round = 0; round < 50; round++) {
+        const { data: files, error } = await bucket.list(code, { limit: 100 });
+        if (error) throw error;
+        if (!files?.length) break;
+        const { error: removeError } = await bucket.remove(files.map((f) => `${code}/${f.name}`));
+        if (removeError) throw removeError;
+      }
+
+      // 3. Dados e, por último, o cadastro
+      for (const table of ["reports", "messages", "water_intake", "ai_usage"]) {
+        const { error } = await db.from(table).delete().eq("patient_code", code);
+        if (error) throw error;
+      }
+      const { error } = await db.from("patients").delete().eq("code", code);
+      if (error) throw error;
+
+      return res.json({ ok: true });
+    } catch (e: any) {
+      console.error("[patients/delete] Erro:", e?.message || e);
+      return res.status(500).json({ error: "A exclusão não terminou. Tente de novo para concluir." });
+    }
+  }
+);
+
 // =====================================================================
 // PAINEL DO ADMINISTRADOR
 // Só o administrador da plataforma cria, edita e desativa profissionais.
@@ -866,9 +924,19 @@ app.get("/api/admin/professionals", requireUser, requireAdmin, async (_req, res)
       .order("created_at", { ascending: false });
     if (error) throw error;
 
-    const { data: patients } = await supabaseAdmin!.from("patients").select("nutri_id");
+    // De página em página: o Supabase entrega no máximo ~1.000 linhas por pedido
     const counts = new Map<string, number>();
-    (patients || []).forEach((p: any) => p.nutri_id && counts.set(p.nutri_id, (counts.get(p.nutri_id) || 0) + 1));
+    for (let from = 0; ; ) {
+      const { data: patients, error: patientsError, count } = await supabaseAdmin!
+        .from("patients")
+        .select("code, nutri_id", { count: "exact" })
+        .order("code")
+        .range(from, from + 999);
+      if (patientsError) throw patientsError;
+      (patients || []).forEach((p: any) => p.nutri_id && counts.set(p.nutri_id, (counts.get(p.nutri_id) || 0) + 1));
+      from += patients?.length || 0;
+      if (!patients?.length || (count !== null && from >= count)) break;
+    }
 
     const emails = new Map<string, { email: string; lastSignIn: string | null }>();
     for (let page = 1; page <= 20; page++) {

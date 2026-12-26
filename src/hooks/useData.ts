@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { dataStore, SyncStatus } from '../services/storage';
+import { dataStore, SyncStatus, PatientSummary } from '../services/storage';
 import { AuthState, getAuthState, subscribeAuth } from '../services/auth';
 import { ReportRecord, ChatMessage, Appointment, RecipeItem, WaterIntakeRecord } from '../types';
 
@@ -68,6 +68,13 @@ export function useRecipes() {
     saveRecipe: dataStore.saveRecipe.bind(dataStore),
     deleteRecipe: dataStore.deleteRecipe.bind(dataStore),
   };
+}
+
+/** Cadastros de pacientes, inclusive os que estão sem nenhuma consulta. */
+export function usePatients(): PatientSummary[] {
+  const [patients, setPatients] = useState<PatientSummary[]>([]);
+  useEffect(() => dataStore.subscribePatients(setPatients), []);
+  return patients;
 }
 
 export function useSyncLogs() {

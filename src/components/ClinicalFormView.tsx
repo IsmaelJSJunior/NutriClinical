@@ -40,6 +40,8 @@ import { dataStore } from '../services/storage';
 import { CustomSelect } from './CustomSelect';
 import { ConfirmModal } from './ConfirmModal';
 import { createTestPhotos } from '../lib/testPhotos';
+import { carriedFromLastVisit, mergeWithTyped } from '../lib/returnVisit';
+import { useUnsavedChanges } from '../lib/unsavedChanges';
 
 interface ClinicalFormViewProps {
   existingReports: ReportRecord[];
@@ -123,6 +125,11 @@ const ACTIVITY_OPTIONS = [
   { value: 'Moderado (3 a 4 vezes por semana)', label: 'Moderado (3 a 4 vezes por semana)' },
   { value: 'Intenso (5 a 7 vezes por semana)', label: 'Intenso (5 a 7 vezes por semana)' },
 ];
+
+/** Retrato do que foi preenchido (as calorias automáticas não contam como edição). */
+function formSnapshot(data: PatientFormData): string {
+  return JSON.stringify({ ...data, calorias: '', fotos: (data.fotos || []).map((p) => [p.id, p.label]) });
+}
 
 export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
   existingReports,
@@ -478,20 +485,34 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
   const [loadingStep, setLoadingStep] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const prefilledCodeRef = useRef<string | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState(() => formSnapshot(formData));
+
   // If initialPatientCode was passed, pre-fill with latest report
   useEffect(() => {
-    if (initialPatientCode) {
+    if (initialPatientCode && prefilledCodeRef.current !== initialPatientCode) {
       const patientReports = existingReports.filter(
         (r) => r.patientCode.toUpperCase() === initialPatientCode.toUpperCase()
       );
       if (patientReports.length > 0) {
+        // Só uma vez por paciente: atualizações que chegam depois não podem apagar o que foi digitado
+        prefilledCodeRef.current = initialPatientCode;
         const latest = patientReports[0];
-        setFormData({
-          ...latest.formData,
-        });
+        const next = { ...formData, ...carriedFromLastVisit(latest.formData), patientCode: latest.patientCode };
+        setFormData(next);
+        setSavedSnapshot(formSnapshot(next));
       }
     }
   }, [initialPatientCode, existingReports]);
+
+  // Última consulta do paciente deste código (mostra o peso anterior no retorno)
+  const lastVisit = useMemo(() => {
+    const code = (formData.patientCode || '').trim().toUpperCase();
+    return code ? existingReports.find((r) => r.patientCode.toUpperCase() === code) || null : null;
+  }, [formData.patientCode, existingReports]);
+
+  // Avisa antes de sair com algo preenchido e não salvo
+  useUnsavedChanges(formSnapshot(formData) !== savedSnapshot);
 
   // Return patient detector: check if name matches any existing patient
   const matchingPatient = useMemo(() => {
@@ -504,14 +525,8 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
 
   const handleApplyExistingPatient = (existing: ReportRecord) => {
     setFormData((prev) => ({
-      ...prev,
-      ...existing.formData,
-      peso: prev.peso || existing.formData.peso,
-      altura: existing.formData.altura,
+      ...mergeWithTyped(prev, existing.formData),
       patientCode: existing.patientCode,
-      idade: existing.formData.idade,
-      telefone: existing.formData.telefone,
-      email: existing.formData.email,
       senha: '', // paciente já cadastrado: em branco mantém a senha atual
     }));
   };
@@ -701,6 +716,18 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
         </div>
       )}
 
+      {/* Retorno: medidas do dia começam em branco */}
+      {lastVisit && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-sky-200 bg-sky-50 p-3.5 text-[13px] leading-relaxed text-sky-900">
+          <Scale className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+          <p>
+            <b>Consulta de retorno.</b> Cadastro e restrições vieram da consulta de{' '}
+            {new Date(lastVisit.date).toLocaleDateString('pt-BR')}. Preencha o peso e as medidas de hoje; o que ficar em
+            branco não é copiado da consulta anterior.
+          </p>
+        </div>
+      )}
+
       {/* Main Anamnese Form */}
       <form onSubmit={handleSubmit} noValidate className="space-y-3">
         {/* Section 1: Identificação & Credenciais */}
@@ -862,7 +889,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
                   required
                   value={formData.peso}
                   onChange={handleChange}
-                  placeholder="Ex: 82.5"
+                  placeholder={lastVisit?.formData.peso ? `Anterior: ${lastVisit.formData.peso}` : 'Ex: 82.5'}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition pr-9"
                 />
                 <span className="absolute right-3 top-[9px] text-xs text-slate-400 font-bold">kg</span>

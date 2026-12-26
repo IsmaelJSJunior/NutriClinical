@@ -27,6 +27,7 @@ import {
 import { ReportRecord, AiNutritionPlan } from '../types';
 import { withReliableBodyFat } from '../lib/bodyComposition';
 import { forPatient } from '../lib/patientText';
+import { useUnsavedChanges } from '../lib/unsavedChanges';
 import { MeasurementsEditor } from './MeasurementsEditor';
 import { BlockCopyButton } from './BlockCopyButton';
 import { displayHeightCm, copyToClipboard, calculateIMC, parseNum } from '../lib/utils';
@@ -69,6 +70,13 @@ export const ClinicalReportView: React.FC<ClinicalReportViewProps> = ({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [copiedCredentials, setCopiedCredentials] = useState(false);
   useRememberedPasswordsVersion(); // atualiza a tela quando uma nova senha é definida
+  // Textos editados e ainda não salvos: avisa antes de sair da tela
+  useUnsavedChanges(
+    mealPlanText !== (report.aiData?.mealPlan || report.aiMealPlan || '') ||
+      trainingText !== (report.aiData?.training || '') ||
+      supplementsText !== (report.aiData?.supplements || '') ||
+      deficienciasText !== (report.aiData?.deficiencias || '')
+  );
   const formData = withReliableBodyFat(report.formData);
   const imcObj = calculateIMC(formData.peso, formData.altura);
 

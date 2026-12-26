@@ -150,6 +150,11 @@ export async function setPatientAccess(
   );
 }
 
+/** Exclui o paciente por completo. Só o profissional dono do paciente pode; não tem volta. */
+export async function deletePatientAccount(patientCode: string): Promise<void> {
+  await fetchWithRetry(`/api/patients/${encodeURIComponent(patientCode)}`, { method: 'DELETE' }, 1);
+}
+
 export type ChatIntent = 'substitution' | 'motivation' | 'symptoms' | 'schedule' | 'general';
 
 export async function requestChatSuggestionAI(request: {
