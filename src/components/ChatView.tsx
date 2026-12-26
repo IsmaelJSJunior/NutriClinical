@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Send,
   Image as ImageIcon,
@@ -88,11 +88,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [patientMessages.length, selectedImage]);
 
-  // Mark messages as read when viewing as nutritionist
+  // Conversa aberta na tela: marca como lidas as mensagens recebidas
   useEffect(() => {
-    if (senderRole === 'nutri') {
-      dataStore.markMessagesAsRead(patientCode);
-    }
+    const markRead = () => {
+      if (!document.hidden) void dataStore.markMessagesAsRead(patientCode);
+    };
+    markRead();
+    document.addEventListener('visibilitychange', markRead);
+    return () => document.removeEventListener('visibilitychange', markRead);
   }, [senderRole, patientCode, patientMessages.length]);
 
   const handleSendMessage = async (e?: React.FormEvent) => {
@@ -112,7 +115,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         text: textToSend,
         imageUrl: imageToSend,
         timestamp: new Date().toISOString(),
-        read: senderRole === 'nutri',
+        read: false,
       });
     } catch (err: any) {
       // Devolve o texto/imagem para o campo, para não perder o que foi digitado
@@ -484,18 +487,29 @@ export const ChatHubView: React.FC<{
   onBack: () => void;
 }> = ({ reports, messages, onSelectChat, onBack }) => {
   // Unique patients
-  const uniquePatients = Array.from(
-    new Map(
-      reports.map((r) => [
-        r.patientCode,
-        {
-          code: r.patientCode,
-          name: r.formData.nome,
-          latestReport: r,
-        },
-      ])
-    ).values()
-  ) as { code: string; name: string; latestReport: ReportRecord }[];
+  // Uma linha por paciente, com o nome da consulta MAIS RECENTE e as conversas mais novas no topo
+  const uniquePatients = useMemo(() => {
+    const latest = new Map<string, ReportRecord>();
+    reports.forEach((r) => {
+      const code = r.patientCode.toUpperCase();
+      const current = latest.get(code);
+      if (!current || new Date(r.date).getTime() > new Date(current.date).getTime()) latest.set(code, r);
+    });
+    const lastMessages = new Map<string, ChatMessage>();
+    messages.forEach((m) => {
+      const code = m.patientCode.toUpperCase();
+      const current = lastMessages.get(code);
+      if (!current || new Date(m.timestamp).getTime() >= new Date(current.timestamp).getTime()) lastMessages.set(code, m);
+    });
+    const time = (m?: ChatMessage) => (m ? new Date(m.timestamp).getTime() : 0);
+    return [...latest.values()]
+      .map((r) => ({
+        code: r.patientCode,
+        name: r.formData.nome,
+        lastMessage: lastMessages.get(r.patientCode.toUpperCase()),
+      }))
+      .sort((a, b) => time(b.lastMessage) - time(a.lastMessage) || a.name.localeCompare(b.name, 'pt-BR'));
+  }, [reports, messages]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5 pb-6 space-y-3">
@@ -533,10 +547,7 @@ export const ChatHubView: React.FC<{
         ) : (
           <div className="space-y-2">
             {uniquePatients.map((p) => {
-              const pMessages = messages.filter(
-                (m) => m.patientCode.toUpperCase() === p.code.toUpperCase()
-              );
-              const lastMessage = pMessages[pMessages.length - 1];
+              const { lastMessage } = p;
 
               return (
                 <div

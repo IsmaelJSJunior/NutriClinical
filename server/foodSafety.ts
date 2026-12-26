@@ -170,7 +170,8 @@ const NEGATED =
 /** Lista o que foi encontrado, ex.: ["amendoim", "lactose (iogurte)"]. Vazio = nada encontrado. */
 export function findViolations(text: string, restrictions: string): string[] {
   const found: string[] = [];
-  const base = normalize(text);
+  // "Café da manhã" é o nome da refeição, não a bebida
+  const base = normalize(text).replace(/\bcafe da manha\b/g, ' ');
   for (const rule of activeRules(restrictions)) {
     const cleaned = (rule.safe ? base.replace(rule.safe, ' ') : base).replace(NEGATED, ' ');
     const hit = rule.foods.exec(cleaned);

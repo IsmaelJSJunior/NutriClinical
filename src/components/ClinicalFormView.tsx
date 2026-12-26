@@ -37,6 +37,7 @@ import { requestMealPlanAI, setPatientAccess } from '../services/ai';
 import { rememberPatientPassword } from '../lib/sessionSecrets';
 import { isValidPatientCode, MIN_PASSWORD_LENGTH } from '../lib/patientAccount';
 import { dataStore } from '../services/storage';
+import { usePatients } from '../hooks/useData';
 import { CustomSelect } from './CustomSelect';
 import { ConfirmModal } from './ConfirmModal';
 import { createTestPhotos } from '../lib/testPhotos';
@@ -485,6 +486,10 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
   const [loadingStep, setLoadingStep] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Código que o profissional escolheu de propósito (retorno, "Vincular" ou confirmação)
+  const [linkedCode, setLinkedCode] = useState('');
+  const [codeOwnerToConfirm, setCodeOwnerToConfirm] = useState<{ code: string; name: string } | null>(null);
+  const allPatients = usePatients();
   const prefilledCodeRef = useRef<string | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState(() => formSnapshot(formData));
 
@@ -500,6 +505,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
         const latest = patientReports[0];
         const next = { ...formData, ...carriedFromLastVisit(latest.formData), patientCode: latest.patientCode };
         setFormData(next);
+        setLinkedCode(latest.patientCode.toUpperCase());
         setSavedSnapshot(formSnapshot(next));
       }
     }
@@ -524,6 +530,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
   }, [formData.nome, existingReports]);
 
   const handleApplyExistingPatient = (existing: ReportRecord) => {
+    setLinkedCode(existing.patientCode.toUpperCase());
     setFormData((prev) => ({
       ...mergeWithTyped(prev, existing.formData),
       patientCode: existing.patientCode,
@@ -550,8 +557,13 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    void submitForm();
+  };
+
+  /** confirmedCode = código de outro cadastro que o profissional confirmou usar. */
+  const submitForm = async (confirmedCode?: string) => {
     if (!formData.nome.trim()) {
       setErrorMessage('Por favor, informe o nome do paciente.');
       return;
@@ -578,6 +590,17 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
       return;
     }
     const isExistingPatient = existingReports.some((r) => r.patientCode.toUpperCase() === typedCode);
+    // Código já usado por um paciente seu e que não foi escolhido de propósito: pergunta antes,
+    // para a consulta (e a senha) não ir parar no prontuário de outra pessoa.
+    if (typedCode !== linkedCode && typedCode !== confirmedCode) {
+      const isSuggestion = typedCode === autoCodeRef.current; // nesse caso o servidor já troca se estiver em uso
+      const ownerName = lastVisit?.formData.nome ?? (isSuggestion ? undefined : allPatients.find((p) => p.code.toUpperCase() === typedCode)?.nome);
+      if (ownerName !== undefined) {
+        setErrorMessage(null);
+        setCodeOwnerToConfirm({ code: typedCode, name: ownerName || 'outro paciente' });
+        return;
+      }
+    }
     const newPassword = (formData.senha || '').trim();
     if (!isExistingPatient && !newPassword) {
       setErrorMessage('Por favor, defina a Senha de Acesso do Paciente para o portal.');
@@ -615,6 +638,7 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
         }
         // Já foi criado: se a IA falhar e o profissional tentar de novo, mantém este mesmo código
         autoCodeRef.current = '';
+        setLinkedCode(pCode);
         rememberPatientPassword(pCode, newPassword);
       };
       const [plan] = await Promise.all([requestMealPlanAI(clinicalData), createAccess()]);
@@ -716,8 +740,38 @@ export const ClinicalFormView: React.FC<ClinicalFormViewProps> = ({
         </div>
       )}
 
+      <ConfirmModal
+        isOpen={!!codeOwnerToConfirm}
+        title={`Este código já é de ${codeOwnerToConfirm?.name}`}
+        message={`Se continuar, esta consulta entra no prontuário de ${codeOwnerToConfirm?.name} (${codeOwnerToConfirm?.code})${
+          formData.senha?.trim() ? ', e a senha de acesso dessa pessoa será trocada' : ''
+        }. Se for outro paciente, volte e mude o código.`}
+        confirmText="É a mesma pessoa"
+        cancelText="Voltar e mudar"
+        isDestructive={false}
+        icon="warning"
+        onConfirm={() => {
+          const code = codeOwnerToConfirm?.code;
+          setCodeOwnerToConfirm(null);
+          if (!code) return;
+          setLinkedCode(code);
+          void submitForm(code);
+        }}
+        onClose={() => setCodeOwnerToConfirm(null)}
+      />
+
+      {/* Código digitado que já pertence a outro cadastro */}
+      {lastVisit && !loading && lastVisit.patientCode.toUpperCase() !== linkedCode && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-[13px] leading-relaxed text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <p>
+            O código <b>{lastVisit.patientCode}</b> já é de <b>{lastVisit.formData.nome}</b>. Se for outra pessoa, use um código diferente.
+          </p>
+        </div>
+      )}
+
       {/* Retorno: medidas do dia começam em branco */}
-      {lastVisit && (
+      {lastVisit && lastVisit.patientCode.toUpperCase() === linkedCode && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-sky-200 bg-sky-50 p-3.5 text-[13px] leading-relaxed text-sky-900">
           <Scale className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
           <p>

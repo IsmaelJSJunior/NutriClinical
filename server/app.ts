@@ -18,6 +18,7 @@ import {
 } from "../src/lib/patientAccount.js";
 import { askAI, isAiConfigured } from "./ai.js";
 import { findViolations } from "./foodSafety.js";
+import { genericMeals, genericSupplements } from "./fallbackPlan.js";
 
 dotenv.config();
 
@@ -144,17 +145,16 @@ async function consumeProfessionalAi(req: Request, res: Response, next: NextFunc
   const user = (req as any).user as AuthedUser;
   if (user.role === "patient") return next();
   try {
-    const key = `pro:${user.id}`;
-    const used = await getRecipeUsage(key);
-    if (used >= PROFESSIONAL_DAILY_AI_LIMIT) {
+    const { granted } = await reserveUsage(`pro:${user.id}`, 1, PROFESSIONAL_DAILY_AI_LIMIT);
+    if (!granted) {
       return res.status(429).json({
         error: `Você atingiu o limite de ${PROFESSIONAL_DAILY_AI_LIMIT} usos da IA por hoje. O limite renova à meia-noite.`,
       });
     }
-    // Grava a contagem enquanto a IA já trabalha (a gravação termina bem antes da resposta)
-    void saveUsage(key, used + 1).catch((e) => console.warn("[ai] Falha ao contar uso da IA:", e?.message || e));
   } catch (e: any) {
-    console.warn("[ai] Falha ao contar uso da IA:", e?.message || e);
+    // Sem conseguir contar, não libera: senão o limite deixaria de valer
+    console.error("[ai] Falha ao contar uso da IA:", e?.message || e);
+    return res.status(503).json({ error: "Muitos pedidos ao mesmo tempo. Tente de novo em alguns segundos." });
   }
   next();
 }
@@ -193,20 +193,60 @@ function todayInBrazil(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 }
 
-async function getRecipeUsage(patientCode: string): Promise<number> {
-  const { data } = await supabaseAdmin!
+async function getUsage(key: string, day = todayInBrazil()): Promise<number | null> {
+  const { data, error } = await supabaseAdmin!
     .from("ai_usage")
     .select("count")
-    .eq("patient_code", patientCode)
-    .eq("day", todayInBrazil())
+    .eq("patient_code", key)
+    .eq("day", day)
     .maybeSingle();
-  return data?.count ?? 0;
+  if (error) throw error;
+  return data ? (data.count as number) : null; // null = ainda não usou hoje
 }
 
-async function saveUsage(key: string, count: number): Promise<number> {
-  const { error } = await supabaseAdmin!.from("ai_usage").upsert({ patient_code: key, day: todayInBrazil(), count });
-  if (error) throw error;
-  return count;
+/**
+ * Troca o contador do dia de forma segura com vários pedidos ao mesmo tempo: só grava se ele
+ * ainda tiver o valor que acabamos de ler. Se outro pedido gravou antes, lê de novo e repete.
+ */
+async function changeUsage(key: string, day: string, change: (used: number) => number): Promise<{ before: number; after: number }> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const current = await getUsage(key, day);
+    if (current === null) {
+      const { error } = await supabaseAdmin!
+        .from("ai_usage")
+        .upsert({ patient_code: key, day, count: 0 }, { onConflict: "patient_code,day", ignoreDuplicates: true });
+      if (error) throw error;
+    }
+    const before = current ?? 0;
+    const after = change(before);
+    if (after === before) return { before, after };
+    const { data, error } = await supabaseAdmin!
+      .from("ai_usage")
+      .update({ count: after })
+      .eq("patient_code", key)
+      .eq("day", day)
+      .eq("count", before)
+      .select("count");
+    if (error) throw error;
+    if (data?.length) return { before, after };
+    await new Promise((resolve) => setTimeout(resolve, 10 + Math.random() * 60));
+  }
+  throw new Error("contador de uso ocupado");
+}
+
+/** Reserva usos ANTES de chamar a IA. granted = quantos foram liberados (0 = limite atingido). */
+async function reserveUsage(key: string, wanted: number, limit: number) {
+  const day = todayInBrazil();
+  const { before, after } = await changeUsage(key, day, (used) => Math.max(used, Math.min(limit, used + wanted)));
+  return { granted: after - before, used: after, day };
+}
+
+/** Devolve usos reservados que não viraram resultado. */
+async function releaseUsage(key: string, amount: number, day: string): Promise<void> {
+  if (amount <= 0) return;
+  await changeUsage(key, day, (used) => Math.max(0, used - amount)).catch((e) =>
+    console.warn("[ia] Falha ao devolver uso:", e?.message || e)
+  );
 }
 
 const app = express();
@@ -235,22 +275,27 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+const GENERIC_NOTICE =
+  "⚠️ MODELO GENÉRICO — a IA estava indisponível. Os itens foram conferidos só por palavras com as restrições informadas; revise antes de entregar.";
+
 // Fallback Generators for Maximum Resilience
 function generateFallbackMealPlan(body: any) {
-  const { nome, sexo, peso, altura, percentualGordura, objetivo, tipoDieta, calorias, sintomas, agua } = body;
+  const { peso, tipoDieta, calorias, sintomas, agua } = body;
   const dietName = tipoDieta && tipoDieta !== "Padrão (IA Livre)" ? tipoDieta : "Equilibrada Funcional";
   const cal = str(calorias, 30);
   const calText = cal ? (cal.includes("kcal") ? cal : `${cal} kcal`) : "1800 kcal";
   const pesoKg = parseFloat(String(peso || "").replace(",", "."));
   // Meta hídrica padronizada: 40 ml/kg (mesma regra das telas do app)
   const waterText = pesoKg > 0 ? `${Math.round(pesoKg * 40)} ml/dia` : agua ? `${agua} L/dia` : "2.5 L/dia";
-  
+
+  const restrictions = allRestrictions(body);
+
   return {
     // Avisa o app que este NÃO é um plano personalizado pela IA
     fallback: true,
-    mealPlan: `⚠️ MODELO GENÉRICO — a IA estava indisponível. Este plano NÃO considera restrições/alergias do paciente; revise antes de entregar.\n\n🎯 Dieta baseada em: ${dietName} | Meta Calórica: ${calText}\n\n🌅 Café da Manhã (07:30)\n• 2 ovos mexidos com cúrcuma e azeite extravirgem (ou 1 porção de tofu grelhado com gergelim)\n• 1 fatia de pão 100% integral ou 80g de mandioca/batata-doce cozida\n• 1 xícara de café preto sem açúcar ou chá verde com limão\n• 1 fatia de mamão papaya com 1 colher de semente de chia\n\n🍽️ Almoço (12:30)\n• 150g de filé de frango grelhado ou filé de peixe assado com ervas finas\n• 4 colheres de sopa de arroz integral ou batata doce cozida\n• 1 concha média de feijão preto ou lentilha cozida\n• Salada verde à vontade (rúcula, alface, tomate, pepino) com azeite extravirgem e gotas de limão\n• Legumes cozidos no vapor (brócolis e cenoura)\n\n🍎 Lanche da Tarde (16:00)\n• 1 iogurte natural desnatado (ou versão sem lactose) com 1 colher de farelo de aveia\n• 1 maçã média picada com canela em pó\n• 4 castanhas-do-pará ou 10 amêndoas cruas\n\n🌙 Jantar (19:30)\n• 1 prato de sopa de legumes nutritiva com carne magra desfiada OU 1 omelete de 2 ovos com espinafre e tomate\n• Salada de folhas verdes com 1 colher de sobremesa de azeite de oliva\n\n🍵 Ceia (21:30 - Opcional)\n• 1 xícara de chá de camomila ou melissa com gotas de própolis`,
+    mealPlan: `${GENERIC_NOTICE}\n\n🎯 Dieta baseada em: ${dietName} | Meta Calórica: ${calText}\n\n${genericMeals(restrictions)}`,
     training: `🏃‍♂️ Plano de Exercícios Personalizado:\n• Frequência: 4 a 5x por semana (45 a 60 minutos por sessão)\n• Musculação / Treinamento de Força: Foco em progressão de carga e grandes grupos musculares\n• Exercício Cardiovascular: 20 a 25 min de caminhada rápida ou bicicleta após o treino com intensidade moderada\n• Alongamento e mobilidade articular no início e término dos treinos`,
-    supplements: `💊 Suplementação Clínica Estratégica:\n• Creatina Monohidratada: 3g a 5g ao dia em qualquer horário com água\n• Ômega-3 (EPA/DHA concentrado): 1 cápsula de 1000mg após o almoço\n• Vitamina D3 (2000 UI) + K2 (MK-7 100mcg): 1 cápsula após a primeira refeição contendo lipídios bons\n• Magnésio Bisglicinato (200mg a 300mg): 1 cápsula 40 minutos antes de dormir para relaxamento neuromuscular e sono`,
+    supplements: `${GENERIC_NOTICE}\n\n💊 Suplementação Clínica Estratégica:\n${genericSupplements(restrictions)}`,
     deficiencias: sintomas && sintomas.trim() !== ""
       ? `A queixa clínica relatada ("${sintomas}") indica necessidade de atenção metabólica preventiva. Sugere-se rastreio laboratorial preventivo incluindo: Hemograma completo, Ferritina sérica, 25-OH Vitamina D, TSH, T4 Livre, Glicemia de jejum, Perfil lipídico e Magnésio sérico.`
       : `Sem indicativos clínicos urgentes de carências nutricionais baseados no relato inicial. Manter excelente hidratação diária (${waterText}) e consumo variado de micronutrientes antioxidantes.`
@@ -515,7 +560,7 @@ app.get("/api/ai/recipes/quota", async (req, res) => {
   if (user.role !== "patient" || !user.patientCode) {
     return res.json({ limit: null, used: 0, remaining: null });
   }
-  const used = await getRecipeUsage(user.patientCode);
+  const used = (await getUsage(user.patientCode).catch(() => null)) ?? 0;
   return res.json({ limit: PATIENT_DAILY_RECIPE_LIMIT, used, remaining: Math.max(0, PATIENT_DAILY_RECIPE_LIMIT - used) });
 });
 
@@ -546,12 +591,8 @@ app.post("/api/ai/recipes", async (req, res) => {
   if (isPatient && !patientCode) return res.status(403).json({ error: "Paciente sem código vinculado." });
 
   let consultation: any = null;
-  let used = 0;
   try {
-    [consultation, used] = await Promise.all([
-      patientCode && user.ownerId ? getLatestConsultation(patientCode, user.ownerId) : null,
-      isPatient ? getRecipeUsage(patientCode!) : 0,
-    ]);
+    consultation = patientCode && user.ownerId ? await getLatestConsultation(patientCode, user.ownerId) : null;
   } catch (e: any) {
     // Sem a consulta não dá para conferir alergias: melhor não gerar
     console.error("[ia] Falha ao ler a consulta:", e?.message || e);
@@ -561,17 +602,29 @@ app.post("/api/ai/recipes", async (req, res) => {
     return res.status(404).json({ error: "Este paciente ainda não tem uma consulta registrada." });
   }
 
-  // Paciente: limite diário conferido AQUI no servidor (não dá para burlar pelo navegador)
+  // Paciente: o limite diário é reservado AQUI no servidor, antes de gerar. O que não for usado é devolvido.
   let remaining: number | null = null;
+  let giveBack = async (_amount: number) => {};
   if (isPatient) {
-    remaining = Math.max(0, PATIENT_DAILY_RECIPE_LIMIT - used);
-    if (remaining <= 0) {
+    let reserved: Awaited<ReturnType<typeof reserveUsage>>;
+    try {
+      reserved = await reserveUsage(patientCode!, count, PATIENT_DAILY_RECIPE_LIMIT);
+    } catch (e: any) {
+      console.error("[ia] Falha ao contar receitas:", e?.message || e);
+      return res.status(503).json({ error: "Não foi possível criar as receitas agora. Tente novamente em alguns instantes." });
+    }
+    remaining = PATIENT_DAILY_RECIPE_LIMIT - reserved.used;
+    giveBack = async (amount) => {
+      await releaseUsage(patientCode!, amount, reserved.day);
+      remaining = Math.min(PATIENT_DAILY_RECIPE_LIMIT, (remaining ?? 0) + amount);
+    };
+    if (!reserved.granted) {
       return res.status(429).json({
         error: `Você atingiu o limite de ${PATIENT_DAILY_RECIPE_LIMIT} receitas por hoje. Volte amanhã!`,
         remaining: 0,
       });
     }
-    count = Math.min(count, remaining);
+    count = reserved.granted;
   }
 
   const form = { ...(consultation?.formData || {}) };
@@ -582,7 +635,8 @@ app.post("/api/ai/recipes", async (req, res) => {
   const recipeText = (r: any) => `${r.nome}\n${r.ingredientes}\n${r.preparo}`;
   const isSafe = (r: any) => findViolations(recipeText(r), restrictions).length === 0;
 
-  const useFallback = () => {
+  const useFallback = async () => {
+    await giveBack(count); // receita pronta do app não gasta o limite
     const recipes = generateFallbackRecipes(recipeQuery, 2).filter(isSafe).slice(0, count);
     if (!recipes.length) {
       return res.status(503).json({ error: "Não foi possível criar as receitas agora. Tente novamente em alguns instantes.", remaining });
@@ -636,8 +690,7 @@ Escreva em português do Brasil, sem markdown.`,
     const recipes = value.filter(isSafe);
     if (!recipes.length) return useFallback();
     if (isPatient) {
-      await saveUsage(patientCode!, used + recipes.length).catch((e) => console.warn("[ia] Falha ao contar receitas:", e?.message || e));
-      remaining = Math.max(0, PATIENT_DAILY_RECIPE_LIMIT - used - recipes.length);
+      await giveBack(count - recipes.length);
     }
     return res.json({ recipes, fallback: false, remaining });
   } catch (error: any) {
@@ -818,6 +871,59 @@ app.post(
     }
   }
 );
+
+/** Rotas do próprio paciente: devolve o código dele, ou null se quem pediu não for paciente. */
+function ownPatientCode(req: Request): string | null {
+  const user = (req as any).user as AuthedUser;
+  return user.role === "patient" && user.ownerId ? user.patientCode : null;
+}
+
+// O paciente abriu o chat: marca como lidas as mensagens que o profissional enviou
+app.post("/api/patients/me/messages/read", requireUser, rateLimit(120, 10 * 60 * 1000), async (req, res) => {
+  const code = ownPatientCode(req);
+  if (!code) return res.status(403).json({ error: "Recurso exclusivo do paciente." });
+  const { error } = await supabaseAdmin!
+    .from("messages")
+    .update({ read: true, updated_at: new Date().toISOString() })
+    .eq("patient_code", code)
+    .eq("nutri_id", ((req as any).user as AuthedUser).ownerId!)
+    .eq("sender", "nutri")
+    .eq("read", false);
+  if (error) {
+    console.error("[mensagens] Falha ao marcar como lidas:", error.message);
+    return res.status(500).json({ error: "Não foi possível atualizar as mensagens." });
+  }
+  return res.json({ ok: true });
+});
+
+// O paciente removeu uma foto: apaga o arquivo, desde que nada mais use essa imagem
+app.post("/api/patients/me/photos/delete-file", requireUser, rateLimit(120, 10 * 60 * 1000), async (req, res) => {
+  const code = ownPatientCode(req);
+  if (!code) return res.status(403).json({ error: "Recurso exclusivo do paciente." });
+  const path = str(req.body?.path, 200);
+  const [folder, file, ...rest] = path.split("/");
+  if (folder !== code || rest.length || !/^[A-Za-z0-9_-]+\.(jpg|png|webp)$/.test(file || "")) {
+    return res.status(400).json({ error: "Arquivo inválido." });
+  }
+  try {
+    const [reports, chat] = await Promise.all([
+      supabaseAdmin!.from("reports").select("data").eq("patient_code", code),
+      supabaseAdmin!.from("messages").select("id").eq("patient_code", code).eq("image_path", path).limit(1),
+    ]);
+    if (reports.error) throw reports.error;
+    if (chat.error) throw chat.error;
+    const inUse =
+      !!chat.data?.length ||
+      (reports.data || []).some((r: any) => (r.data?.formData?.fotos || []).some((p: any) => p?.path === path));
+    if (inUse) return res.status(409).json({ error: "Esta imagem ainda está em uso." });
+    const { error } = await supabaseAdmin!.storage.from("patient-files").remove([path]);
+    if (error) throw error;
+    return res.json({ ok: true });
+  } catch (e: any) {
+    console.error("[fotos] Falha ao apagar arquivo:", e?.message || e);
+    return res.status(500).json({ error: "Não foi possível apagar o arquivo da foto." });
+  }
+});
 
 // Excluir o paciente por completo: fotos, consultas, conversas, água, uso, login e cadastro.
 // O cadastro sai por último: se algo falhar no meio, dá para tentar de novo.

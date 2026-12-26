@@ -1,7 +1,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase, FILES_BUCKET, isSupabaseConfigured } from './supabase';
 import { AuthState, getAuthState, subscribeAuth } from './auth';
-import { deletePatientAccount } from './ai';
+import { deleteMyPhotoFile, deletePatientAccount, markProfessionalMessagesRead } from './ai';
 import { ReportRecord, ChatMessage, Appointment, RecipeItem, WaterIntakeRecord, PatientPhoto } from '../types';
 
 /**
@@ -159,6 +159,11 @@ export class DataStore {
   private refetchTimers: Partial<Record<TableName, ReturnType<typeof setTimeout>>> = {};
   private signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
   private loadGeneration = 0;
+  /** Tabelas cuja última leitura falhou (enquanto houver alguma, os dados na tela estão incompletos). */
+  private failedTables = new Set<TableName>();
+  private channelJoined = false;
+  private lastRefresh = 0;
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     // Limpa caches antigos da versão Firebase, que guardavam prontuários no navegador.
@@ -172,6 +177,17 @@ export class DataStore {
       });
     }
     subscribeAuth((s) => this.handleAuthChange(s));
+    if (typeof window !== 'undefined') {
+      // O que mudou enquanto o celular dormia ou estava sem internet não chega sozinho: busca na volta
+      window.addEventListener('online', () => this.refreshAll());
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && Date.now() - this.lastRefresh > 10_000) this.refreshAll();
+      });
+      // Rede de segurança: tempo real caído ou leitura com falha, tenta de novo a cada 30 s
+      setInterval(() => {
+        if (!document.hidden && (!this.channelJoined || this.failedTables.size > 0)) this.refreshAll();
+      }, 30_000);
+    }
   }
 
   // ------------------------------------------
@@ -201,6 +217,7 @@ export class DataStore {
 
   private clearMemory(): void {
     this.loadGeneration++;
+    this.failedTables.clear();
     this.reports = [];
     this.messages = [];
     this.agenda = [];
@@ -241,10 +258,7 @@ export class DataStore {
   // ------------------------------------------
   private async loadAll(): Promise<void> {
     this.setStatus('connecting');
-    const tables: TableName[] = this.isNutri()
-      ? ['reports', 'patients', 'messages', 'appointments', 'recipes', 'settings']
-      : ['reports', 'messages', 'recipes', 'water_intake'];
-    const results = await Promise.allSettled(tables.map((t) => this.fetchTable(t)));
+    const results = await Promise.allSettled(this.myTables().map((t) => this.loadTable(t)));
     const failed = results.filter((r) => r.status === 'rejected');
     if (failed.length > 0) {
       console.warn('NutriClinical: falha ao carregar dados', failed);
@@ -264,6 +278,45 @@ export class DataStore {
         type: 'system',
       });
     }
+  }
+
+  private myTables(): TableName[] {
+    return this.isNutri()
+      ? ['reports', 'patients', 'messages', 'appointments', 'recipes', 'settings']
+      : ['reports', 'messages', 'recipes', 'water_intake'];
+  }
+
+  /** Lê a tabela e anota se deu certo. */
+  private async loadTable(table: TableName): Promise<void> {
+    const generation = this.loadGeneration;
+    try {
+      await this.fetchTable(table);
+      if (generation === this.loadGeneration) this.failedTables.delete(table);
+    } catch (e) {
+      if (generation === this.loadGeneration) this.failedTables.add(table);
+      throw e;
+    }
+  }
+
+  /** "Salvo/online" só quando nenhuma leitura está com falha. */
+  private markOnline(): void {
+    this.setStatus(this.failedTables.size > 0 ? 'offline' : 'synced');
+  }
+
+  /** Busca tudo de novo, sem piscar a tela. */
+  public refreshAll(): void {
+    if (!isSupabaseConfigured || this.auth.loading || this.auth.role === 'guest') return;
+    if (this.refreshTimer) return;
+    // Espera uma gravação em andamento terminar, para não trazer a versão antiga por cima
+    this.refreshTimer = setTimeout(async () => {
+      this.refreshTimer = null;
+      if (this.auth.role === 'guest') return;
+      if (this.isSyncing) return this.refreshAll();
+      this.lastRefresh = Date.now();
+      const generation = this.loadGeneration;
+      await Promise.allSettled(this.myTables().map((t) => this.loadTable(t)));
+      if (generation === this.loadGeneration) this.markOnline();
+    }, this.isSyncing ? 1500 : 200);
   }
 
   private async fetchTable(table: TableName): Promise<void> {
@@ -400,15 +453,24 @@ export class DataStore {
         this.scheduleRefetch(table)
       );
     });
+    this.channel = channel;
+    let joinedBefore = false;
     channel.subscribe((status) => {
+      if (this.channel !== channel) return; // canal de um login anterior
+      this.channelJoined = status === 'SUBSCRIBED';
+      if (status === 'SUBSCRIBED') {
+        // Reconectou: busca o que chegou durante a queda
+        if (joinedBefore) this.refreshAll();
+        joinedBefore = true;
+      }
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         console.warn('NutriClinical: tempo real indisponível:', status);
       }
     });
-    this.channel = channel;
   }
 
   private teardownRealtime(): void {
+    this.channelJoined = false;
     if (this.channel) {
       void supabase.removeChannel(this.channel);
       this.channel = null;
@@ -427,8 +489,8 @@ export class DataStore {
     if (existing) clearTimeout(existing);
     this.refetchTimers[table] = setTimeout(() => {
       delete this.refetchTimers[table];
-      this.fetchTable(table)
-        .then(() => this.setStatus('synced'))
+      this.loadTable(table)
+        .then(() => this.markOnline())
         .catch((e) => {
           console.warn(`NutriClinical: erro ao atualizar ${table}`, e);
           this.setStatus('offline');
@@ -578,7 +640,7 @@ export class DataStore {
     this.setSyncing(true);
     try {
       const result = await fn();
-      this.setStatus('synced');
+      this.markOnline();
       return result;
     } finally {
       this.setSyncing(false);
@@ -799,6 +861,26 @@ export class DataStore {
     this.addSyncLog({ action: 'Paciente excluído', description: `Código ${code}`, status: 'success', type: 'report' });
   }
 
+  // 2c. O paciente remove uma foto: ela sai de TODAS as consultas em que aparece, e o arquivo é apagado
+  public async deleteMyPhoto(photo: PatientPhoto): Promise<void> {
+    this.requireLogin();
+    const same = (p: PatientPhoto) => p.id === photo.id || (!!photo.path && p.path === photo.path);
+    const affected = this.reports.filter((r) => (r.formData?.fotos || []).some(same));
+    for (const report of affected) {
+      await this.saveReport({
+        ...report,
+        formData: { ...report.formData, fotos: (report.formData.fotos || []).filter((p) => !same(p)) },
+      });
+    }
+    if (!photo.path) return;
+    try {
+      await deleteMyPhotoFile(photo.path);
+    } catch (e) {
+      console.warn('NutriClinical: arquivo da foto não apagado', e);
+      throw new Error('A foto saiu da sua evolução, mas não foi possível apagar o arquivo agora. Avise o seu profissional.');
+    }
+  }
+
   // 3. Enviar mensagem de chat
   public async sendMessage(message: (Omit<ChatMessage, 'id'> & { id?: string }) | ChatMessage): Promise<void> {
     this.requireLogin();
@@ -848,12 +930,13 @@ export class DataStore {
     }
   }
 
-  // 4. Marcar mensagens de um paciente como lidas (só o profissional)
+  // 4. Marcar como lidas as mensagens recebidas (o profissional as do paciente; o paciente as do profissional)
   public async markMessagesAsRead(patientCode: string): Promise<void> {
-    if (!this.isNutri()) return;
+    if (this.auth.role === 'guest') return;
+    const received = this.isNutri() ? 'patient' : 'nutri';
     const code = patientCode.trim().toUpperCase();
     const ids = this.messages
-      .filter((m) => m.patientCode.toUpperCase() === code && !m.read && m.sender === 'patient')
+      .filter((m) => m.patientCode.toUpperCase() === code && !m.read && m.sender === received)
       .map((m) => m.id);
     if (ids.length === 0) return;
 
@@ -862,6 +945,8 @@ export class DataStore {
 
     try {
       await this.withSync(async () => {
+        // O paciente não pode alterar mensagens direto no banco: quem marca é o servidor
+        if (!this.isNutri()) return markProfessionalMessagesRead();
         const { error } = await supabase
           .from('messages')
           .update({ read: true, updated_at: new Date().toISOString() })
@@ -1089,7 +1174,8 @@ export class DataStore {
       const { error } = await supabase.from('reports').select('id', { head: true, count: 'exact' });
       if (error) throw error;
       const latencyMs = Math.max(1, Date.now() - start);
-      this.setStatus('synced');
+      if (this.failedTables.size > 0) this.refreshAll();
+      this.markOnline();
       this.addSyncLog({ action: 'Conexão testada com sucesso', description: `Resposta em ${latencyMs}ms do Supabase`, status: 'success', type: 'system' });
       return { success: true, latencyMs, message: `Conexão ativa (${latencyMs}ms)` };
     } catch (e: any) {

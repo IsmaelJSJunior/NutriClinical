@@ -7,7 +7,7 @@ export function forPatient(text: string | undefined | null): string {
   return (text || '')
     .replace(
       /⚠️ MODELO GENÉRICO[^\n]*/g,
-      '⚠️ Plano provisório: ainda não considera suas alergias e restrições. Aguarde a revisão do seu profissional antes de seguir.'
+      '⚠️ Plano provisório: ainda precisa ser conferido com suas alergias e restrições. Aguarde a revisão do seu profissional antes de seguir.'
     )
     .replace(
       /⚠️ Revise antes de entregar: este texto cita ([^\n]*), que aparece nas restrições do paciente\./g,

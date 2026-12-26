@@ -28,6 +28,8 @@ export interface AuthState {
   professional: ProfessionalInfo | null;
   /** true quando a pessoa abriu o link "redefinir senha" do e-mail. */
   passwordRecovery: boolean;
+  /** true quando a pessoa está logada, mas a conta não abriu por falha de conexão. */
+  connectionFailed: boolean;
 }
 
 const GUEST: AuthState = {
@@ -37,6 +39,7 @@ const GUEST: AuthState = {
   patientCode: null,
   professional: null,
   passwordRecovery: false,
+  connectionFailed: false,
 };
 
 let state: AuthState = { ...GUEST, loading: isSupabaseConfigured };
@@ -94,16 +97,31 @@ function toProfessional(row: any): ProfessionalInfo | null {
   };
 }
 
+/** Lê o perfil. Lança erro se o banco não respondeu (é diferente de "não tem perfil"). */
 async function loadProfile(session: Session | null): Promise<AuthState> {
   if (!session) return GUEST;
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('role, patient_code, display_name, full_name, profession, council, phone')
-    .eq('id', session.user.id)
-    .maybeSingle();
+  const read = () =>
+    supabase
+      .from('profiles')
+      .select('role, patient_code, display_name, full_name, profession, council, phone')
+      .eq('id', session.user.id)
+      // Sem as repetições automáticas (até 15 s de tela vazia): quem repete é o código abaixo
+      .retry(false)
+      .abortSignal(AbortSignal.timeout(8000))
+      .maybeSingle();
+  let { data, error } = await read();
+  if (error) {
+    // Oscilação rápida de internet: tenta mais uma vez antes de avisar
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    ({ data, error } = await read());
+  }
+  if (error) {
+    console.warn('NutriClinical: falha ao ler o perfil.', error);
+    throw new Error('Sem conexão com o servidor. Verifique sua internet e tente de novo.');
+  }
 
-  if (error || !data) {
-    console.warn('NutriClinical: usuário sem perfil cadastrado.', error);
+  if (!data) {
+    console.warn('NutriClinical: usuário sem perfil cadastrado.');
     return { ...GUEST, userId: session.user.id };
   }
 
@@ -123,7 +141,44 @@ async function loadProfile(session: Session | null): Promise<AuthState> {
     patientCode: data.patient_code ? normalizePatientCode(data.patient_code) : null,
     professional,
     passwordRecovery: false,
+    connectionFailed: false,
   };
+}
+
+/** O navegador ainda guarda um login? (sem internet, o Supabase responde "sem sessão" mesmo com login salvo) */
+function hasStoredLogin(): boolean {
+  try {
+    return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
+  } catch {
+    return false;
+  }
+}
+
+/** Abre a conta; se a conexão falhar, mostra a tela de "tentar de novo" em vez de parecer que saiu. */
+async function openAccount(session: Session | null): Promise<void> {
+  let next: AuthState;
+  try {
+    next = session || !hasStoredLogin() ? await loadProfile(session) : { ...GUEST, connectionFailed: true };
+  } catch {
+    next = { ...GUEST, userId: session?.user.id ?? null, connectionFailed: true };
+  }
+  // Enquanto isso a pessoa pode ter saído ou entrado com outra conta
+  if ((session?.user.id ?? null) !== lastUserId) return;
+  setState({ ...next, passwordRecovery: recovering && !!next.userId && !next.connectionFailed });
+}
+
+let retrying: Promise<void> | null = null;
+/** Tenta abrir a conta de novo depois de uma falha de conexão. */
+export function retryProfile(): Promise<void> {
+  if (!state.connectionFailed) return Promise.resolve();
+  retrying ??= (async () => {
+    const { data } = await supabase.auth.getSession();
+    lastUserId = data.session?.user.id ?? null;
+    await openAccount(data.session);
+  })().finally(() => {
+    retrying = null;
+  });
+  return retrying;
 }
 
 let lastUserId: string | null | undefined;
@@ -139,11 +194,8 @@ if (isSupabaseConfigured) {
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
       recovering = true;
-      setTimeout(async () => {
-        const next = await loadProfile(session);
-        lastUserId = next.userId;
-        setState({ ...next, passwordRecovery: true });
-      }, 0);
+      lastUserId = session?.user.id ?? null;
+      setTimeout(() => void openAccount(session), 0);
       return;
     }
     if (signingIn) return;
@@ -152,10 +204,7 @@ if (isSupabaseConfigured) {
     if (uid === lastUserId && !state.loading) return;
     lastUserId = uid;
     // setTimeout evita chamar o Supabase de dentro do próprio evento de login.
-    setTimeout(async () => {
-      const next = await loadProfile(session);
-      setState({ ...next, passwordRecovery: recovering && !!next.userId });
-    }, 0);
+    setTimeout(() => void openAccount(session), 0);
   });
 }
 
@@ -175,6 +224,16 @@ function ensureConfigured() {
   if (!isSupabaseConfigured) throw new Error('O acesso ainda não está ativo: falta ligar o banco de dados (Supabase) ao site.');
 }
 
+/** Se o perfil não abrir logo após o login, desfaz o login para a pessoa poder tentar de novo. */
+async function loadProfileAfterSignIn(session: Session | null): Promise<AuthState> {
+  try {
+    return await loadProfile(session);
+  } catch (e) {
+    await supabase.auth.signOut({ scope: 'local' });
+    throw e;
+  }
+}
+
 /** Login do profissional ou do administrador (e-mail + senha). */
 export async function signInNutri(email: string, password: string, beforeEnter?: BeforeEnter): Promise<void> {
   ensureConfigured();
@@ -182,7 +241,7 @@ export async function signInNutri(email: string, password: string, beforeEnter?:
   try {
     const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (error) throw new Error(friendlyAuthError(error.message));
-    const profile = await loadProfile(data.session);
+    const profile = await loadProfileAfterSignIn(data.session);
     if (profile.role !== 'nutri' && profile.role !== 'admin') {
       await supabase.auth.signOut();
       throw new Error(
@@ -254,7 +313,7 @@ export async function signInPatient(code: string, password: string, beforeEnter?
       password,
     });
     if (error) throw new Error(friendlyAuthError(error.message));
-    const profile = await loadProfile(data.session);
+    const profile = await loadProfileAfterSignIn(data.session);
     if (profile.role !== 'patient' || !profile.patientCode) {
       await supabase.auth.signOut();
       throw new Error('Esta conta não é de paciente.');

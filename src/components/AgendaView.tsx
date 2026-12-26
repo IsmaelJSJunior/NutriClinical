@@ -10,7 +10,7 @@ import {
   Copy,
   Tag,
   AlignLeft,
-  CheckCircle2,
+  AlertCircle,
   Lightbulb,
 } from 'lucide-react';
 import { Appointment, AppointmentCategory } from '../types';
@@ -24,11 +24,12 @@ import { localDateISO } from '../lib/utils';
 interface AgendaViewProps {
   agenda: Appointment[];
   onBack: () => void;
+  onToast: (message: string) => void;
 }
 
 const CATEGORIES = AGENDA_CATEGORIES;
 
-export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
+export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onToast }) => {
   const todayStr = localDateISO();
   const [selectedDate, setSelectedDate] = useState(todayStr);
 
@@ -43,7 +44,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>(DEFAULT_CATEGORY);
   const [customCategoryText, setCustomCategoryText] = useState('');
   const [notes, setNotes] = useState('');
-  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Filter appointments for selected day
   const selectedDayAppointments = agenda
@@ -57,8 +58,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!time || !date) return;
+    setFormError(null);
     if (selectedCategory === CUSTOM_CATEGORY && !customCategoryText.trim()) {
-      setFeedbackMsg('Escreva o nome da categoria personalizada.');
+      setFormError('Escreva o nome da categoria personalizada.');
       return;
     }
 
@@ -72,19 +74,18 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
         notes,
       });
     } catch (err: any) {
-      setFeedbackMsg(err?.message || 'Não foi possível salvar o agendamento.');
-      setTimeout(() => setFeedbackMsg(null), 4000);
+      setFormError(err?.message || 'Não foi possível salvar o agendamento.');
       return;
     }
 
-    setFeedbackMsg(isEditingId ? 'Agendamento atualizado com sucesso!' : 'Novo agendamento salvo com sucesso!');
+    const day = new Date(date + 'T12:00:00').toLocaleDateString('pt-BR');
+    onToast(isEditingId ? `Agendamento atualizado: ${day} às ${time}.` : `Agendamento salvo: ${day} às ${time}.`);
     setIsEditingId(null);
     setTitle('');
     setNotes('');
     setCustomCategoryText('');
     setSelectedCategory(DEFAULT_CATEGORY);
     setIsFormExpanded(false);
-    setTimeout(() => setFeedbackMsg(null), 3000);
   };
 
   const handleEdit = (app: Appointment) => {
@@ -121,14 +122,12 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
         notes: app.notes,
       });
     } catch (err: any) {
-      setFeedbackMsg(err?.message || 'Não foi possível duplicar o compromisso.');
-      setTimeout(() => setFeedbackMsg(null), 4000);
+      onToast(err?.message || 'Não foi possível duplicar o compromisso.');
       return;
     }
 
     setSelectedDate(nextDateIso);
-    setFeedbackMsg(`Compromisso replicado para ${new Date(nextDateIso + 'T12:00:00').toLocaleDateString('pt-BR')}!`);
-    setTimeout(() => setFeedbackMsg(null), 3000);
+    onToast(`Compromisso replicado para ${new Date(nextDateIso + 'T12:00:00').toLocaleDateString('pt-BR')}!`);
   };
 
   const [appointmentToDelete, setAppointmentToDelete] = useState<string | null>(null);
@@ -337,10 +336,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
                     />
                   </div>
 
-                  {feedbackMsg && (
-                    <div className="flex items-center gap-2 p-2 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold rounded-xl animate-in fade-in">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>{feedbackMsg}</span>
+                  {formError && (
+                    <div role="alert" className="flex items-center gap-2 p-2 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold rounded-xl animate-in fade-in">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span>{formError}</span>
                     </div>
                   )}
 
@@ -464,9 +463,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({ agenda, onBack }) => {
           if (appointmentToDelete) {
             try {
               await dataStore.deleteAppointment(appointmentToDelete);
+              onToast('Agendamento excluído.');
             } catch (err: any) {
-              setFeedbackMsg(err?.message || 'Não foi possível excluir o agendamento.');
-              setTimeout(() => setFeedbackMsg(null), 4000);
+              onToast(err?.message || 'Não foi possível excluir o agendamento.');
             }
             setAppointmentToDelete(null);
           }

@@ -155,6 +155,20 @@ export async function deletePatientAccount(patientCode: string): Promise<void> {
   await fetchWithRetry(`/api/patients/${encodeURIComponent(patientCode)}`, { method: 'DELETE' }, 1);
 }
 
+/** O paciente abriu o chat: marca como lidas as mensagens do profissional. */
+export async function markProfessionalMessagesRead(): Promise<void> {
+  await fetchWithRetry('/api/patients/me/messages/read', { method: 'POST' }, 1);
+}
+
+/** Apaga o arquivo de uma foto que o paciente já tirou da evolução. */
+export async function deleteMyPhotoFile(path: string): Promise<void> {
+  await fetchWithRetry('/api/patients/me/photos/delete-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  });
+}
+
 export type ChatIntent = 'substitution' | 'motivation' | 'symptoms' | 'schedule' | 'general';
 
 export async function requestChatSuggestionAI(request: {

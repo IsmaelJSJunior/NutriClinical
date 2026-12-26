@@ -31,6 +31,7 @@ import {
 } from './components/NutritionCalculatorView';
 import { LoginModal, LoginKind } from './components/LoginModal';
 import { ImportBackupModal } from './components/ImportBackupModal';
+import { ConnectionRetry } from './components/ConnectionRetry';
 import { ConfirmModal } from './components/ConfirmModal';
 import { Toast } from './components/Toast';
 import { WelcomeTransition, WELCOME_COVER_LIMIT_MS, WELCOME_HOLD_MS } from './components/WelcomeTransition';
@@ -292,7 +293,8 @@ export default function App() {
         }
       >
         {/* 1. PÁGINA INICIAL (visitante) */}
-        {role === 'guest' && !auth.loading && (
+        {role === 'guest' && auth.connectionFailed && <ConnectionRetry />}
+        {role === 'guest' && !auth.loading && !auth.connectionFailed && (
           <LandingView
             onOpenNutriLogin={() => setLoginKind('pro')}
             onOpenPatientLogin={() => setLoginKind('patient')}
@@ -374,7 +376,7 @@ export default function App() {
 
         {/* 6. AGENDA */}
         {isPro && currentView === 'agenda' && (
-          <AgendaView agenda={agenda} onBack={handleBack} />
+          <AgendaView agenda={agenda} onBack={handleBack} onToast={showToast} />
         )}
 
         {/* 7. SMART KITCHEN (GASTRONOMY LAB) */}

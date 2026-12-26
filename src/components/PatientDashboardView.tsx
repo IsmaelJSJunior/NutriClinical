@@ -135,7 +135,7 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
 
   const unreadMessagesCount = useMemo(() => {
     return messages.filter(
-      (m) => m.patientCode.toUpperCase() === patientCode.toUpperCase() && m.sender === 'nutri'
+      (m) => m.patientCode.toUpperCase() === patientCode.toUpperCase() && m.sender === 'nutri' && !m.read
     ).length;
   }, [messages, patientCode]);
 
@@ -209,23 +209,11 @@ export const PatientDashboardView: React.FC<PatientDashboardViewProps> = ({
   };
 
   const handleDeletePhoto = async (photoId: string) => {
-    const targetReport = patientHistory.find((r) =>
-      (r.formData.fotos || []).some((p) => p.id === photoId)
-    ) || latestReport;
-
-    if (!targetReport) return;
-
-    const updatedPhotos = (targetReport.formData.fotos || []).filter((p) => p.id !== photoId);
-    const updatedReport: ReportRecord = {
-      ...targetReport,
-      formData: {
-        ...targetReport.formData,
-        fotos: updatedPhotos,
-      },
-    };
+    const photo = allPatientPhotos.find((p) => p.id === photoId);
+    if (!photo) return;
 
     try {
-      await dataStore.saveReport(updatedReport);
+      await dataStore.deleteMyPhoto(photo);
     } catch (err: any) {
       setErrorToast(err?.message || 'Não foi possível remover a foto. Tente novamente.');
       return;
